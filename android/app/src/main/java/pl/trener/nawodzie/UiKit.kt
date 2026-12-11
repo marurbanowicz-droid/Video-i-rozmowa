@@ -43,9 +43,9 @@ fun Context.button(label: String, style: String = "normal", onClick: (View) -> U
         cornerRadius = dp(14)
         minHeight = dp(58)
         val (bg, fg) = when (style) {
-            "primary" -> col(R.color.acc) to Color.parseColor("#04211F")
-            "danger" -> Color.parseColor("#3B1D27") to Color.parseColor("#FFB4BB")
-            "warn" -> col(R.color.warn) to Color.parseColor("#2B1600")
+            "primary" -> col(R.color.acc) to col(R.color.ink)
+            "danger" -> Color.parseColor("#3A2427") to Color.parseColor("#F2B6BD")
+            "warn" -> col(R.color.warn) to col(R.color.ink)
             else -> col(R.color.card) to col(R.color.txt)
         }
         backgroundTintList = ColorStateList.valueOf(bg); setTextColor(fg)

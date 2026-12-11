@@ -30,6 +30,7 @@ class App : Application() {
         }
         Engine.init(this)
         Notifier.init(this)
+        Haptic.init(this)
         Controls.init(this)
         val nm = getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel(SessionService.CHANNEL, "Sesja treningowa", NotificationManager.IMPORTANCE_LOW))

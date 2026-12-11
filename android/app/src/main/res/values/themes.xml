@@ -2,7 +2,7 @@
 <resources>
     <style name="AppTheme" parent="Theme.Material3.Dark.NoActionBar">
         <item name="colorPrimary">@color/acc</item>
-        <item name="colorOnPrimary">#04211F</item>
+        <item name="colorOnPrimary">@color/ink</item>
         <item name="colorSecondary">@color/acc</item>
         <item name="android:colorBackground">@color/bg</item>
         <item name="colorSurface">@color/bg</item>

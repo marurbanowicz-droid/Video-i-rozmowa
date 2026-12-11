@@ -65,13 +65,15 @@ class SettingsFragment : PreferenceFragmentCompat(), SharedPreferences.OnSharedP
         if (coach) {
             val img = cat("Obraz i nagrywanie", "rec")
             img.list("quality", "Jakość nagrania", arrayOf("HD 720p (~45 MB/min)", "Full HD 1080p (~105 MB/min)", "4K (~300 MB/min)"), arrayOf("HD", "FHD", "UHD"), "FHD")
-            img.list("aspect", "Proporcje obrazu", arrayOf("4:3", "16:9 (panoramiczne)"), arrayOf("4:3", "16:9"), "4:3")
+            img.list("aspect", "Proporcje obrazu", arrayOf("4:3", "16:9 (panoramiczne, jak aparat Samsunga)"), arrayOf("4:3", "16:9"), "16:9")
             img.sw("watermark", "Czas GPS i odliczanie na nagraniu", "Czas każdej klatki (z GPS, co do milisekundy) w lewym górnym rogu i odliczanie ostatniej minuty w prawym – do synchronizacji z GPX.", true)
             img.sw("mp4_meta", "Czas także w pliku MP4 (eksperyment)", "Zapisuje czas pierwszej klatki w nagłówku MP4 i dopisuje blok z JSON na końcu pliku. Plik JSON obok filmu powstaje zawsze. Włącz tylko do prób – część odtwarzaczy może go źle odczytać.", false)
             stabPref = img.list("stab_mode", "Stabilizacja obrazu",
                 arrayOf("OIS – optyczna (obiektyw)", "EIS – elektroniczna systemowa", "SUPER – jak Super Steady", "SUPER+H – Super + poziomy horyzont"),
                 arrayOf("off", "eis", "super", "superh"), Prefs.stabMode)
                 .apply { summaryProvider = null }   // opis ustawiamy sami w refreshDynamic()
+            img.list("stab_on_mode", "Przycisk stabilizacji włącza", arrayOf("SUPER+H – Super + poziomy horyzont", "SUPER – jak Super Steady", "EIS – elektroniczna systemowa"),
+                arrayOf("superh", "super", "eis"), "superh")
             img.list("stab_smooth", "SUPER: siła wygładzania", arrayOf("Słaba – szybko podąża za ruchem", "Średnia", "Mocna", "Bardzo mocna – „pływający” obraz"),
                 arrayOf("0.2", "0.35", "0.6", "1.0"), "0.35")
             val cal = cat("Kalibracja stabilizacji SUPER", "dev")
@@ -90,6 +92,9 @@ class SettingsFragment : PreferenceFragmentCompat(), SharedPreferences.OnSharedP
             }
             img.action("Gdzie są nagrania?", "Galeria → Filmy / TrenerNaWodzie. Dźwięk jest dołączany po zatrzymaniu nagrania.") {}
         }
+
+        val ui0 = cat("Wygląd i dotyk", "talk")
+        ui0.sw("haptics", "Wibracje przycisków", "Krótka wibracja przy przełączaniu: włączenie i wyłączenie czuć inaczej.", true)
 
         val talk = cat("Rozmowa i przyciski", "talk")
         talk.list("talk_mode", "Tryb rozmowy", arrayOf("Rozmowa ciągła", "Push-to-talk (naciśnij, aby mówić)"), arrayOf("open", "ptt"), "open")

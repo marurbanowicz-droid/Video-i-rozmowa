@@ -801,7 +801,7 @@ object Engine {
         }
         a.media = null; a.remote = null; closeLink(m)
         if (prev == "connecting" && !a.wasOnline) { dropAthlete(a.cid); return }
-        ConnLog.app = app; ConnLog.lost(a.name, why)
+        ConnLog.app = app; ConnLog.lost(a.name, why); if (prev == "online") Haptic.lost()
         a.status = "offline"; a.offlineSince = now()
         Notifier.event("leave", "Utracono połączenie: ${a.name}")
         snapshot(); changed(); broadcastRoster()

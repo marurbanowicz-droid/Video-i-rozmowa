@@ -90,8 +90,12 @@ object Prefs {
         set(v) = sp.edit().putBoolean("speaker", v).apply()
 
     // ---------- kamera ----------
-    val aspect: String get() = sp.getString("aspect", "4:3") ?: "4:3"
+    val aspect: String get() = sp.getString("aspect", "16:9") ?: "16:9"
     val watermark get() = sp.getBoolean("watermark", true)
+    /** Wibracje potwierdzające przełączniki. */
+    val haptics get() = sp.getBoolean("haptics", true)
+    /** Tryb stabilizacji po włączeniu przyciskiem (wyłączona = OIS). */
+    val stabOnMode: String get() = (sp.getString("stab_on_mode", "superh") ?: "superh").let { if (it in setOf("eis", "super", "superh")) it else "superh" }
     /** Czas pierwszej klatki także w samym pliku MP4 (data utworzenia + blok z JSON); domyślnie wyłączone – JSON zawsze leży obok filmu. */
     val mp4Meta get() = sp.getBoolean("mp4_meta", false)
     /** Korekta jasności pamiętana osobno dla trybów SUPER (obiektyw szeroki jest ciemniejszy) i dla pozostałych. */
