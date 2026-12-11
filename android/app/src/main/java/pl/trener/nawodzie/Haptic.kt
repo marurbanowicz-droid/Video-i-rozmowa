@@ -10,10 +10,11 @@ import android.os.VibratorManager
  * Systemowe efekty Androida (czyste i krótkie); wyłączane w ustawieniach („Wibracje przycisków”).
  */
 object Haptic {
-    private val vib: Vibrator? by lazy {
-        try {
-            if (Build.VERSION.SDK_INT >= 31) app.getSystemService(VibratorManager::class.java)?.defaultVibrator
-            else @Suppress("DEPRECATION") app.getSystemService(Vibrator::class.java)
+    private var vib: Vibrator? = null
+    fun init(ctx: android.content.Context) {
+        vib = try {
+            if (Build.VERSION.SDK_INT >= 31) ctx.getSystemService(VibratorManager::class.java)?.defaultVibrator
+            else @Suppress("DEPRECATION") ctx.getSystemService(Vibrator::class.java)
         } catch (_: Throwable) { null }
     }
 

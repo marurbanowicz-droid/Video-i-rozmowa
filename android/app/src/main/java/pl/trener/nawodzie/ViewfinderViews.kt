@@ -58,7 +58,7 @@ private fun View.pressScale(p: Boolean) {
 /** Okrągły przycisk z ikoną, który przy dotknięciu lekko się wciska. */
 class RoundButton(ctx: Context) : AppCompatImageButton(ctx) {
     init {
-        scaleType = ScaleType.CENTER
+        scaleType = android.widget.ImageView.ScaleType.CENTER
         background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(TILE) }
         setTag(R.id.bg_color, TILE)
     }
