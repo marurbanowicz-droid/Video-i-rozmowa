@@ -337,12 +337,16 @@ class CoachActivity : AppCompatActivity(), Engine.Ui {
             v.layoutParams = FrameLayout.LayoutParams(vw, vh).apply { leftMargin = x; topMargin = y }
         }
         val fw: Int; val fh: Int; val fx: Int; val fy: Int
+        var over = 0   // ile obrazu leży pod rzędem przycisków
         if (orient == 0) {
             val top = athS + (if (Build.VERSION.SDK_INT >= 28) cut?.safeInsetTop ?: 0 else 0)
             val availH = h - top - ctrlS - modeS
-            val pw = minOf(w.toFloat(), availH / ratio)
+            // obraz na całą szerokość; gdy brak miejsca, wchodzi pod rząd przycisków (jak w aparacie)
+            val pw = minOf(w.toFloat(), (availH + ctrlS) / ratio)
             fw = pw.toInt(); fh = (pw * ratio).toInt()
-            fx = (w - fw) / 2; fy = top + (availH - fh) / 2
+            fx = (w - fw) / 2
+            fy = if (fh <= availH) top + (availH - fh) / 2 else top
+            over = maxOf(0, fy + fh - (h - modeS - ctrlS))
             set(athScroll, dp(8), top - athS, w - dp(16), athS)
             set(ctrlBox, 0, h - modeS - ctrlS, w, ctrlS)
             set(modeStrip, 0, h - modeS, w, modeS)
@@ -350,25 +354,30 @@ class CoachActivity : AppCompatActivity(), Engine.Ui {
             val cl = if (Build.VERSION.SDK_INT >= 28) cut?.safeInsetLeft ?: 0 else 0
             val cr = if (Build.VERSION.SDK_INT >= 28) cut?.safeInsetRight ?: 0 else 0
             val availW = w - athS - ctrlS - modeS - cl - cr
-            val ph = minOf(h.toFloat(), availW / ratio)
+            val ph = minOf(h.toFloat(), (availW + ctrlS) / ratio)
             fh = ph.toInt(); fw = (ph * ratio).toInt()
             fy = (h - fh) / 2
+            over = maxOf(0, fw - availW)
             if (orient == 1) {
                 set(athScroll, cl, dp(8), athS, h - dp(16))
-                fx = cl + athS + (availW - fw) / 2
+                fx = cl + athS + maxOf(0, availW - fw) / 2
                 set(ctrlBox, w - cr - modeS - ctrlS, 0, ctrlS, h)
                 set(modeStrip, w - cr - modeS, 0, modeS, h)
             } else {
                 set(modeStrip, cl, 0, modeS, h)
                 set(ctrlBox, cl + modeS, 0, ctrlS, h)
-                fx = cl + modeS + ctrlS + (availW - fw) / 2
+                fx = if (fw <= availW) cl + modeS + ctrlS + (availW - fw) / 2 else w - cr - athS - fw
                 set(athScroll, w - cr - athS, dp(8), athS, h - dp(16))
             }
         }
         set(frameBox, fx, fy, fw, fh)
         // timer pod wpalonym odliczaniem: margines 2% i wysokość odliczania 8,5% krótszego boku (jak w nagraniu)
         val short = minOf(fw, fh); val m = (short * 0.02f).toInt()
-        lmBox.layoutParams = FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.END).apply { topMargin = m; rightMargin = m }
+        lmBox.layoutParams = FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.END).apply { topMargin = m; rightMargin = m + if (orient == 1) over else 0 }
+        // koło zoomu odsunięte od przycisków, gdy obraz wchodzi pod nie
+        wheel.layoutParams = FrameLayout.LayoutParams(-1, -1).apply {
+            when (orient) { 0 -> bottomMargin = over; 1 -> rightMargin = over; else -> leftMargin = over }
+        }
         lmGap.layoutParams = LinearLayout.LayoutParams(1, (short * 0.085f).toInt())
         // REC i notatka nie nachodzą na wpalony czas GPS w lewym górnym rogu
         info.layoutParams = if (orient == 0) FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.START).apply { topMargin = m + (short * 0.036f).toInt() + dp(8); leftMargin = m }
