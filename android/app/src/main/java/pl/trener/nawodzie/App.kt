@@ -106,7 +106,7 @@ object Notifier {
                     for (i in 0 until nLen) {
                         val env = minOf(1.0, i / 160.0, (nLen - i) / 400.0)
                         val x = Math.sin(2 * Math.PI * f * i / sr) * 0.8 + Math.sin(4 * Math.PI * f * i / sr) * 0.15
-                        pcm[o + i] = (x * env * 0.55 * Short.MAX_VALUE).toInt().toShort()
+                        pcm[o + i] = (x * env * 0.33 * Short.MAX_VALUE).toInt().toShort()
                     }
                     o += nLen + gap
                 }
