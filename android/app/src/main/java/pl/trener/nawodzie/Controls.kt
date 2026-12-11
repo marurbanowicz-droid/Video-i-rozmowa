@@ -264,6 +264,9 @@ object Vol {
 
     private fun setGain(g: Float) { Prefs.sp.edit().putString("gain", fmt(g)).apply(); Engine.onSettingChanged("gain") }
 
+    /** Głośność rozmowy w procentach (0–100). */
+    fun pct(ctx: Context): Int { val a = am(ctx); val st = stream(ctx); return a.getStreamVolume(st) * 100 / a.getStreamMaxVolume(st).coerceAtLeast(1) }
+
     fun label(ctx: Context): String {
         val a = am(ctx); val st = stream(ctx); val pct = a.getStreamVolume(st) * 100 / a.getStreamMaxVolume(st).coerceAtLeast(1)
         val g = Prefs.gain.toFloat()

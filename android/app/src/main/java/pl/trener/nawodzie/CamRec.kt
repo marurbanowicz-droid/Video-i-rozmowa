@@ -359,7 +359,7 @@ object CamRec {
             LastMinute.text(utc)?.let { cd ->
                 if (cd != ovCdLast) { st.drawCountdown(cd); ovCdLast = cd }
                 th = mn * 0.085f
-                val rm = maxOf(m, uw * 0.09f)   // jak w StabEffect: odsunięte od prawego brzegu o 9% szerokości
+                val rm = m
                 ovRect.set(uw - rm - th * st.cdAspect, m, uw - rm, m + th)
                 c.drawBitmap(st.cdBmp, null, ovRect, ovPaint)
             }

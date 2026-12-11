@@ -7,7 +7,9 @@ import android.content.Intent
 import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.graphics.Color
+import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.os.Build
 import android.os.Bundle
 import android.provider.MediaStore
 import android.text.InputFilter
@@ -16,73 +18,92 @@ import android.view.Gravity
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.ScaleGestureDetector
+import android.view.Surface
 import android.view.View
+import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.EditText
 import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
 import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.LinearLayout
-import android.widget.PopupMenu
 import android.widget.ScrollView
 import android.widget.TextView
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
 import androidx.camera.view.PreviewView
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import java.util.Locale
 import kotlin.math.abs
 
+/**
+ * Ekran trenera (widok „I”): obraz z kamery możliwie największy, bez ucinania boków nagrania.
+ * Pionowo: na górze kwadraty połączonych osób, pod obrazem rząd 5 przycisków (szum, wyciszenie, spust, ponton, źródło),
+ * przy samej krawędzi nazwy trybów. Poziomo układ jest obróconym układem pionowym – przyciski są po tej stronie,
+ * gdzie w pionie był dół ekranu, a nazwy trybów i pokrętło zoomu stoją jak w pionie.
+ */
 class CoachActivity : AppCompatActivity(), Engine.Ui {
     private lateinit var preview: PreviewView
-    private lateinit var statusPill: TextView
-    private lateinit var evTxt: TextView
-    private lateinit var evBox: LinearLayout
-    private lateinit var qualityPill: TextView
-    private lateinit var stabPill: TextView
-    private lateinit var noiseBtn: ImageButton
-    private lateinit var recInfo: TextView
+    private lateinit var root: FrameLayout
+    private lateinit var frameBox: FrameLayout
+    private lateinit var wheel: HalfWheel
+    private lateinit var info: LinearLayout
+    private lateinit var lmBox: LinearLayout
+    private lateinit var athBox: LinearLayout
+    private lateinit var athScroll: ViewGroup
+    private lateinit var ctrlBox: LinearLayout
+    private lateinit var modeStrip: ModeStrip
+    private lateinit var shutter: ShutterButton
+    private lateinit var noiseBtn: RoundButton
+    private lateinit var micBtn: RoundButton
+    private lateinit var pontonBtn: RoundButton
+    private lateinit var srcBtn: RoundButton
+    private lateinit var recPill: TextView
     private lateinit var notePill: TextView
     private lateinit var muteBanner: TextView
-    private lateinit var athList: LinearLayout
-    private lateinit var presets: LinearLayout
-    private lateinit var dial: ZoomDial
-    private lateinit var micBtn: ImageButton
-    private lateinit var spkBtn: ImageButton
-    private lateinit var shutter: ShutterButton
     private var rangeKey = ""
-    private var landscape = false
+    /** 0 = pionowo, 1 = poziomo (przyciski po prawej), 2 = poziomo odwrócone (przyciski po lewej). */
+    private var orient = 0
     private var listSig = ""
     private var builtAspect = ""
+    private var mode = 0
+    private var placedW = 0
+    private var placedH = 0
     private val camCb: () -> Unit = { syncZoom(); refresh() }
-    /** Obrót o 180° (poziomo w lewo ↔ w prawo) nie zmienia konfiguracji ekranu – wykrywamy go tutaj, żeby film nie był do góry nogami. */
+    /** Obrót o 180° (poziomo w lewo ↔ w prawo) nie zmienia konfiguracji ekranu – wykrywamy go tutaj (film i układ). */
     private val displayListener = object : android.hardware.display.DisplayManager.DisplayListener {
         override fun onDisplayAdded(displayId: Int) {}
         override fun onDisplayRemoved(displayId: Int) {}
-        override fun onDisplayChanged(displayId: Int) { CamRec.setRotation(rot()) }
+        override fun onDisplayChanged(displayId: Int) { CamRec.setRotation(rot()); checkOrient() }
     }
     private val ticker = object : Runnable { override fun run() { updateRecTime(); mainHandler.postDelayed(this, 500) } }
+
+    // ostatnia minuta (timer startu) – na obrazie, w prawym górnym rogu
     private lateinit var lmIdle: View
     private lateinit var lmText: TextView
     private lateinit var lmGap: View
-    private lateinit var lmRow: View
-    private var lmBurned = true
+    private lateinit var lmRow: LinearLayout
     private val lmTick = object : Runnable { override fun run() { updateLm(); mainHandler.postDelayed(this, if (lmText.visibility == View.VISIBLE) 40 else 300) } }
 
-    /** Przycisk albo korekty odliczania; samo odliczanie widać w obrazie (wpalone), a gdy nie – w osobnym polu. */
     private fun updateLm() {
         if (!::lmIdle.isInitialized) return
         val t = LastMinute.text(GpsClock.nowUtc())
         val on = t != null
         lmIdle.visibility = if (on) View.GONE else View.VISIBLE
         lmRow.visibility = if (on) View.VISIBLE else View.GONE
-        lmText.visibility = if (on && !lmBurned) View.VISIBLE else View.GONE
-        lmGap.visibility = if (on && lmBurned) View.VISIBLE else View.GONE
-        // synchronizacja 30 s / 15 s ma sens tylko przed startem
+        // odliczanie jest wpalane w obraz (widać je też na podglądzie); osobne pole tylko przy wyłączonym wpalaniu
+        val burned = Prefs.watermark
+        lmText.visibility = if (on && !burned) View.VISIBLE else View.GONE
+        lmGap.visibility = if (on && burned) View.VISIBLE else View.GONE
         val before = on && !t!!.startsWith("+")
-        (lmRow as LinearLayout).let { it.getChildAt(0).visibility = if (before) View.VISIBLE else View.GONE; it.getChildAt(1).visibility = if (before) View.VISIBLE else View.GONE }
-        if (on && !lmBurned) {
+        lmRow.getChildAt(0).visibility = if (before) View.VISIBLE else View.GONE
+        lmRow.getChildAt(1).visibility = if (before) View.VISIBLE else View.GONE
+        if (on && !burned) {
             lmText.text = t
             (lmText.background as? GradientDrawable)?.setColor(if (t!!.startsWith("+")) Stamp.GREEN else BRICK)
         }
@@ -91,7 +112,14 @@ class CoachActivity : AppCompatActivity(), Engine.Ui {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        landscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        // pełny ekran jak w aparacie: paski systemu ukryte (wysuwają się po przeciągnięciu od krawędzi)
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        if (Build.VERSION.SDK_INT >= 28) window.attributes = window.attributes.apply { layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES }
+        WindowInsetsControllerCompat(window, window.decorView).apply {
+            hide(WindowInsetsCompat.Type.systemBars())
+            systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        }
+        orient = orientNow()
         buildUi()
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() { moveTaskToBack(true); Notifier.toast("Sesja działa w tle. Zakończysz ją w ustawieniach lub w powiadomieniu.") }
@@ -107,7 +135,7 @@ class CoachActivity : AppCompatActivity(), Engine.Ui {
 
     override fun onStart() {
         super.onStart()
-        if (builtAspect != Prefs.aspect) { buildUi(); rangeKey = "" }   // zmiana proporcji w ustawieniach – nowy układ
+        if (builtAspect != Prefs.aspect || orient != orientNow()) { orient = orientNow(); buildUi(); rangeKey = "" }
         Engine.addUi(this)
         CamRec.setSurface(preview.surfaceProvider)
         CamRec.setRotation(rot())
@@ -116,7 +144,7 @@ class CoachActivity : AppCompatActivity(), Engine.Ui {
         mainHandler.post(ticker)
         GpsClock.start(this)
         mainHandler.post(lmTick)
-        syncZoom()
+        syncZoom(); refresh()
     }
 
     override fun onStop() {
@@ -133,10 +161,15 @@ class CoachActivity : AppCompatActivity(), Engine.Ui {
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         CamRec.setRotation(rot())
-        val land = newConfig.orientation == Configuration.ORIENTATION_LANDSCAPE
-        if (land != landscape) {
-            landscape = land
+        checkOrient()
+    }
+
+    private fun checkOrient() {
+        val o = orientNow()
+        if (o != orient) {
+            orient = o
             buildUi(); rangeKey = ""
+            CamRec.setSurface(preview.surfaceProvider)
             syncZoom(); refresh()
         }
     }
@@ -145,369 +178,377 @@ class CoachActivity : AppCompatActivity(), Engine.Ui {
 
     @Suppress("DEPRECATION")
     private fun rot(): Int = windowManager.defaultDisplay.rotation
+    private fun orientNow(): Int = when (rot()) { Surface.ROTATION_90 -> 1; Surface.ROTATION_270 -> 2; else -> 0 }
 
-    // ---------------- elementy wizjera ----------------
-    private val glass = Color.parseColor("#59000000")
-
-    private fun iconBtn(icon: Int, sizeDp: Int = 48, onClick: () -> Unit) = ImageButton(this).apply {
-        setImageResource(icon); scaleType = ImageView.ScaleType.CENTER
-        background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(glass) }
-        imageTintList = ColorStateList.valueOf(Color.WHITE)
-        layoutParams = LinearLayout.LayoutParams(dp(sizeDp), dp(sizeDp))
+    // ---------------- elementy ----------------
+    private fun round(icon: Int, desc: String, onClick: () -> Unit) = RoundButton(this).apply {
+        setImageResource(icon); imageTintList = ColorStateList.valueOf(TXT); contentDescription = desc
         setOnClickListener { onClick() }
     }
 
-    private fun ImageButton.state(on: Boolean, warn: Boolean = false) {
-        imageTintList = ColorStateList.valueOf(when { warn -> Color.WHITE; on -> ACCENT; else -> Color.WHITE })
-        (background as GradientDrawable).setColor(if (warn) Color.parseColor("#E6FF3B30") else glass)
-        alpha = if (on || warn) 1f else 0.75f
+    private fun RoundButton.state(bg: Int, fg: Int) { animBg(bg); imageTintList = ColorStateList.valueOf(fg) }
+
+    private fun pill(sizeSp: Float, color: Int = Color.WHITE) = text("", sizeSp, color, bold = true).apply {
+        background = roundBg(0xB81C1A18.toInt(), dp(14).toFloat()); setPadding(dp(10), dp(4), dp(10), dp(5)); maxLines = 1
     }
 
-    private fun pillText(t: String) = text(t, 13f, bold = true).apply {
-        background = roundBg(glass, dp(16).toFloat()); setPadding(dp(12), dp(7), dp(12), dp(7)); maxLines = 1
-    }
-
-    private fun gap(w: Int) = View(this).apply { layoutParams = LinearLayout.LayoutParams(dp(w), dp(w)) }
-    private fun cell(v: View) = FrameLayout(this).apply {
-        (v.parent as? ViewGroup)?.removeView(v)
-        addView(v, FrameLayout.LayoutParams(v.layoutParams?.width ?: -2, v.layoutParams?.height ?: -2, Gravity.CENTER))
-    }
+    /** Odwraca kolejność, gdy układ jest obrócony w lewo (poziomo: „lewa” strona pionu jest na dole ekranu). */
+    private fun <T> ordered(list: List<T>): List<T> = if (orient == 1) list.reversed() else list
 
     @SuppressLint("ClickableViewAccessibility")
     private fun buildUi() {
-        listSig = ""; builtAspect = Prefs.aspect
-        val root = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
+        listSig = ""; builtAspect = Prefs.aspect; placedW = 0; placedH = 0
+        root = FrameLayout(this).apply { setBackgroundColor(BG) }
         if (!::preview.isInitialized) preview = PreviewView(this).apply {
             scaleType = PreviewView.ScaleType.FIT_CENTER
             implementationMode = PreviewView.ImplementationMode.COMPATIBLE   // płynny obrót bez czarnej klatki
         } else (preview.parent as? ViewGroup)?.removeView(preview)
+        val vertical = orient != 0   // paski boczne są pionowe
 
-        // Obraz ma proporcje 4:3 (lub 16:9), ekran jest dużo dłuższy – elementy sterujące układamy
-        // w wolnych pasach obok obrazu, żeby niczego nie zasłaniały.
-        val dm = resources.displayMetrics
-        val sw = dm.widthPixels; val sh = dm.heightPixels
-        val ratio = if (Prefs.aspect == "16:9") 16f / 9f else 4f / 3f
-        val band: Int   // pas na górze (pionowo) albo po lewej (poziomo)
-        if (!landscape) {
-            val imgH = (sw * ratio).toInt()
-            val avail = sh - imgH
-            band = dp(112) + maxOf(0, avail - dp(204) - dp(112)) / 2
-            root.addView(preview, FrameLayout.LayoutParams(sw, minOf(imgH, sh - band)).apply { topMargin = band })
-        } else {
-            val imgW = (sh * ratio).toInt()
-            val avail = sw - imgW
-            band = dp(108) + maxOf(0, avail - dp(214) - dp(108)) / 2
-            root.addView(preview, FrameLayout.LayoutParams(minOf(imgW, sw - band), sh).apply { leftMargin = band })
+        // ---- obraz z nakładkami ----
+        frameBox = FrameLayout(this).apply { clipChildren = true; setBackgroundColor(Color.BLACK) }
+        frameBox.addView(preview, FrameLayout.LayoutParams(-1, -1))
+        wheel = HalfWheel(this).apply {
+            edge = orient
+            onZoom = { z -> CamRec.setZoom(z) }
         }
+        frameBox.addView(wheel, FrameLayout.LayoutParams(-1, -1))
         val scale = ScaleGestureDetector(this, object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
-            override fun onScale(det: ScaleGestureDetector): Boolean { applyZoom(dial.zoom * det.scaleFactor); return true }
+            override fun onScale(det: ScaleGestureDetector): Boolean { applyZoom(wheel.zoom * det.scaleFactor); return true }
         })
-        preview.setOnTouchListener { _, e -> scale.onTouchEvent(e); true }
+        val swipe = SwipeTracker()
+        preview.setOnTouchListener { _, e -> scale.onTouchEvent(e); if (!scale.isInProgress) swipe.feed(e); true }
 
-        // ---- elementy pasa górnego / lewego ----
-        val settingsBtn = iconBtn(R.drawable.ic_settings, 38) { openSettings() }
-        val endBtn = iconBtn(R.drawable.ic_power, 38) { confirmEnd() }.apply {
-            imageTintList = ColorStateList.valueOf(Color.parseColor("#FF6B63")); contentDescription = "Zakończ sesję"
-        }
-        qualityPill = pillText("FHD").apply { setOnClickListener { qualityMenu(it) } }
-        stabPill = pillText("STAB").apply {
-            setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_stab, 0, 0, 0); compoundDrawablePadding = dp(6)
-            setOnClickListener { stabMenu(it) }
-        }
-        noiseBtn = iconBtn(R.drawable.ic_noise, 38) { toggleNoise() }
-        statusPill = pillText("").apply {
-            setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_group, 0, 0, 0); compoundDrawablePadding = dp(6)
-            maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
-            setOnClickListener { roomPanel() }
-        }
-        // korekta ekspozycji: − ciemniej, + jaśniej, dotknięcie wartości zeruje
-        evTxt = text("EV 0", 12f, bold = true).apply { gravity = Gravity.CENTER; setPadding(dp(2), dp(7), dp(2), dp(7)); setOnClickListener { CamRec.nudgeEv(0) } }
-        fun evBtn(s: String, dir: Int) = text(s, 18f, bold = true).apply {
-            gravity = Gravity.CENTER; setPadding(dp(10), dp(3), dp(10), dp(3)); setOnClickListener { CamRec.nudgeEv(dir) }
-        }
-        evBox = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-            background = roundBg(glass, dp(16).toFloat())
-            addView(evBtn("−", -1)); addView(evTxt, LinearLayout.LayoutParams(dp(46), -2)); addView(evBtn("+", 1))
-        }
-        recInfo = text("", 13f, bold = true).apply {
-            background = roundBg(Color.parseColor("#E6FF3B30"), dp(14).toFloat()); setPadding(dp(8), dp(4), dp(8), dp(4)); visibility = View.GONE; maxLines = 1
-        }
-        notePill = pillText("🎙 Notatka").apply { setOnClickListener { VoiceNote.toggle(this@CoachActivity); updateNote() } }
-        athList = LinearLayout(this).apply { orientation = if (landscape) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-
-        if (!landscape) {
-            val row1 = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-                addView(settingsBtn); addView(gap(6)); addView(endBtn)
-                addView(View(context), LinearLayout.LayoutParams(0, 1, 1f))
-                addView(qualityPill); addView(gap(6)); addView(stabPill); addView(gap(6)); addView(noiseBtn)
-                // pole na pokój zajmuje resztę wiersza; długa nazwa jest skracana „…”, a nie wypycha ikony poza ekran
-                addView(FrameLayout(context).apply {
-                    addView(statusPill, FrameLayout.LayoutParams(-2, -2, Gravity.END or Gravity.CENTER_VERTICAL))
-                }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(6) })
-            }
-            val row2 = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-                addView(evBox)
-                addView(android.widget.HorizontalScrollView(context).apply { isHorizontalScrollBarEnabled = false; addView(athList) },
-                    LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(6); marginEnd = dp(6) })
-                addView(recInfo)
-                addView(notePill, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(6) })
-            }
-            val top = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL; gravity = Gravity.BOTTOM
-                setPadding(dp(8), dp(28), dp(8), dp(4))
-                addView(row1, lp()); addView(row2, lp(top = dp(4)))
-            }
-            root.addView(top, FrameLayout.LayoutParams(-1, band, Gravity.TOP))
-        } else {
-            val col = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
-                setPadding(dp(6), dp(8), dp(4), dp(8))
-                addView(LinearLayout(context).apply {
-                    orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER
-                    addView(settingsBtn); addView(gap(8)); addView(noiseBtn)
-                })
-                addView(endBtn, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(6) })
-                addView(qualityPill, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(6) })
-                addView(stabPill, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(6) })
-                addView(evBox, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(6) })
-                addView(statusPill, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(6) })
-                addView(recInfo, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(6) })
-                addView(notePill, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(6) })
-                addView(athList, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(6) })
-            }
-            root.addView(ScrollView(this).apply { isVerticalScrollBarEnabled = false; addView(col, FrameLayout.LayoutParams(-1, -2)) },
-                FrameLayout.LayoutParams(band, -1, Gravity.START))
-        }
-
-        // komunikat o wyciszeniu wszystkiego / rozmowie z jedną osobą – jedyny element nad obrazem, tylko w tych stanach
-        muteBanner = text("", 14f, bold = true).apply {
-            background = roundBg(Color.parseColor("#E6FF3B30"), dp(14).toFloat()); setPadding(dp(14), dp(8), dp(14), dp(8)); visibility = View.GONE
+        recPill = pill(13f).apply { visibility = View.GONE }
+        notePill = pill(12f).apply { visibility = View.GONE }
+        muteBanner = text("", 13f, INK, bold = true).apply {
+            background = roundBg(ROSE, dp(14).toFloat()); setPadding(dp(14), dp(8), dp(14), dp(8)); visibility = View.GONE
+            gravity = Gravity.CENTER
             setOnClickListener { if (Engine.allMute) Engine.setAllMute(false) else if (Engine.fullMute) Engine.toggleFullMute() else Engine.setSolo(null) }
         }
-        root.addView(muteBanner, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = (if (landscape) 0 else band) + dp(10) })
-
-        // ---- ostatnia minuta: przycisk i korekty w prawym górnym rogu obrazu (pod wpalonym odliczaniem) ----
-        val pvL = if (landscape) band else 0; val pvT = if (landscape) 0 else band
-        val pvW = if (landscape) minOf((sh * ratio).toInt(), sw - band) else sw
-        val pvH = if (landscape) sh else minOf((sw * ratio).toInt(), sh - band)
-        // odliczanie wpalone jest odsunięte od prawego brzegu o 9% szerokości (nie chowa się pod przyciskami zoomu);
-        // osobne pole pokazujemy tylko, gdy wpalanie jest wyłączone w ustawieniach
-        val coverR = if (landscape) maxOf(0, pvL + pvW - (sw - dp(96) - dp(118))) else 0
-        lmBurned = Prefs.watermark
-        val mn = minOf(pvW, pvH); val mPx = (mn * 0.02f).toInt()
-        val mono = android.graphics.Typeface.create(android.graphics.Typeface.MONOSPACE, android.graphics.Typeface.BOLD)
-        lmIdle = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
-            background = GradientDrawable().apply { setColor(Color.parseColor("#99000000")); cornerRadius = dp(10).toFloat(); setStroke(dp(2), BRICK) }
-            setPadding(dp(14), dp(5), dp(14), dp(6))
-            contentDescription = "Ostatnia minuta: wciśnij na sygnał minuty do startu"
-            setOnClickListener { LastMinute.press(); updateLm() }
-            addView(text("1:00", 22f, Color.WHITE, bold = true).apply { typeface = mono; gravity = Gravity.CENTER })
-            addView(text("Ostatnia minuta", 11f, Color.WHITE, bold = true).apply { gravity = Gravity.CENTER })
+        info = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; gravity = if (vertical) Gravity.CENTER_HORIZONTAL else Gravity.START
+            addView(recPill, LinearLayout.LayoutParams(-2, -2))
+            addView(notePill, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(6) })
+            addView(muteBanner, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(6) })
         }
-        lmText = text("", 26f, Color.WHITE, bold = true).apply {
-            typeface = mono; background = roundBg(BRICK, dp(8).toFloat()); setPadding(dp(12), dp(3), dp(12), dp(3)); visibility = View.GONE
+        frameBox.addView(info, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or if (vertical) Gravity.CENTER_HORIZONTAL else Gravity.START).apply {
+            topMargin = dp(10); leftMargin = dp(10)
+        })
+
+        // timer startu (ostatnia minuta)
+        val mono = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+        lmIdle = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            background = roundBg(0xB81C1A18.toInt(), dp(22).toFloat()); setPadding(dp(12), 0, dp(16), 0)
+            minimumHeight = dp(44); isClickable = true
+            contentDescription = "Timer startu: wciśnij na sygnał minuty do startu"
+            addView(ImageView(context).apply { setImageResource(R.drawable.ic_timer); imageTintList = ColorStateList.valueOf(Color.WHITE) }, LinearLayout.LayoutParams(dp(20), dp(20)))
+            addView(text("1:00", 18f, 0xFFE5B49F.toInt(), bold = true).apply { typeface = mono; setPadding(dp(8), 0, dp(8), 0) })
+            addView(text("TIMER", 12f, Color.WHITE, bold = true))
+            setOnClickListener { LastMinute.press(); Haptic.heavy(); updateLm() }
+        }
+        lmText = text("", 24f, Color.WHITE, bold = true).apply {
+            typeface = mono; background = roundBg(BRICK, dp(8).toFloat()); setPadding(dp(12), dp(2), dp(12), dp(2)); visibility = View.GONE
         }
         lmGap = View(this).apply { visibility = View.GONE }
-        fun lmBtn(t: String, desc: String, f: () -> Unit) = text(t, 14f, Color.WHITE, bold = true).apply {
-            gravity = Gravity.CENTER; background = roundBg(Color.parseColor("#8C000000"), dp(20).toFloat())
-            contentDescription = desc; setOnClickListener { f(); updateLm() }
-            layoutParams = LinearLayout.LayoutParams(dp(if (t == "×") 44 else 54), dp(40)).apply { marginStart = dp(6) }
+        fun lmBtn(t: String, desc: String, f: () -> Unit) = PressText(this).apply {
+            text = t; setTextColor(Color.WHITE); textSize = 13f; typeface = Typeface.DEFAULT_BOLD; gravity = Gravity.CENTER
+            contentDescription = desc; isClickable = true; setOnClickListener { f(); updateLm() }
         }
         lmRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL; visibility = View.GONE
-            addView(lmBtn("0:30", "Sygnał 30 sekund do startu – wyrównaj odliczanie") { LastMinute.sync(30) })
-            addView(lmBtn("0:15", "Sygnał 15 sekund do startu – wyrównaj odliczanie") { LastMinute.sync(15) })
-            addView(lmBtn("×", "Wyłącz odliczanie") { LastMinute.cancel() })
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; visibility = View.GONE
+            background = roundBg(0xB81C1A18.toInt(), dp(22).toFloat()); setPadding(dp(4), dp(4), dp(4), dp(4))
+            addView(lmBtn("0:30", "Sygnał 30 sekund do startu – wyrównaj odliczanie") { LastMinute.sync(30); Haptic.tick() }, LinearLayout.LayoutParams(dp(54), dp(36)))
+            addView(lmBtn("0:15", "Sygnał 15 sekund do startu – wyrównaj odliczanie") { LastMinute.sync(15); Haptic.tick() }, LinearLayout.LayoutParams(dp(54), dp(36)))
+            addView(lmBtn("×", "Wyłącz timer") { LastMinute.cancel(); Haptic.off() }, LinearLayout.LayoutParams(dp(40), dp(36)))
         }
-        val lmBox = LinearLayout(this).apply {
+        lmBox = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; gravity = Gravity.END
             addView(lmIdle); addView(lmText)
-            addView(lmGap, LinearLayout.LayoutParams(1, (mn * 0.085f).toInt()))
+            addView(lmGap, LinearLayout.LayoutParams(1, 1))
             addView(lmRow, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(6) })
         }
-        val lmOver = FrameLayout(this)
-        lmOver.addView(lmBox, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.END).apply { topMargin = mPx; rightMargin = if (lmBurned) (pvW * 0.09f).toInt() else mPx + coverR })
-        root.addView(lmOver, FrameLayout.LayoutParams(pvW, pvH).apply { leftMargin = pvL; topMargin = pvT })
+        frameBox.addView(lmBox, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.END))
+        root.addView(frameBox, FrameLayout.LayoutParams(0, 0))
 
-        // ---- zoom i przyciski ----
-        presets = LinearLayout(this).apply { orientation = if (landscape) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
-        dial = ZoomDial(this).apply { vertical = landscape; onZoom = { z -> CamRec.setZoom(z); highlightPreset() } }
-        micBtn = iconBtn(R.drawable.ic_mic, 52) { if (Prefs.talkMode != "ptt") Controls.run("mute_mic", true, true) }
+        // ---- połączone osoby: małe kwadraty ----
+        athBox = LinearLayout(this).apply { orientation = if (vertical) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
+        athScroll = if (vertical) ScrollView(this).apply { isVerticalScrollBarEnabled = false; isFillViewport = true; addView(athBox, FrameLayout.LayoutParams(-1, -2)) }
+                    else HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(athBox, FrameLayout.LayoutParams(-2, -1)) }
+        root.addView(athScroll, FrameLayout.LayoutParams(0, 0))
+
+        // ---- rząd przycisków ze spustem ----
+        noiseBtn = round(R.drawable.ic_noise, "Redukcja szumu w rozmowie") { toggleNoise() }
+        micBtn = round(R.drawable.ic_mic, "Wyciszenie mikrofonu (przytrzymaj: wycisz wszystko)") {
+            if (Prefs.talkMode != "ptt") { val wasOn = Engine.micOn && !Engine.fullMute; Controls.run("mute_mic", true, true); if (wasOn) Haptic.off() else Haptic.on() }
+        }
         micBtn.setOnTouchListener { v, e ->
             if (Prefs.talkMode != "ptt") return@setOnTouchListener false
             when (e.actionMasked) {
-                MotionEvent.ACTION_DOWN -> { Engine.setPtt(true); Notifier.beep("ptt"); v.isPressed = true }
-                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> { Engine.setPtt(false); Notifier.beep("ptt_off"); v.isPressed = false }
+                MotionEvent.ACTION_DOWN -> { Engine.setPtt(true); Notifier.beep("ptt"); Haptic.on(); v.isPressed = true }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> { Engine.setPtt(false); Notifier.beep("ptt_off"); Haptic.tick(); v.isPressed = false }
             }
             true
         }
-        micBtn.setOnLongClickListener { if (Prefs.talkMode != "ptt") { Engine.toggleFullMute(); true } else false }
-        spkBtn = iconBtn(R.drawable.ic_volume_up, 52) { Prefs.speaker = !Prefs.speaker; AudioRouter.apply(); refresh(); Notifier.toast(if (Prefs.speaker) "Dźwięk z głośnika" else "Dźwięk w słuchawkach (jeśli podłączone)") }
-        spkBtn.setOnLongClickListener { volumeDialog(); true }
-        shutter = ShutterButton(this).apply { setOnClickListener { toggleRec() } }
-        val gallery = iconBtn(R.drawable.ic_gallery, 46) { openGallery() }
-        val invite = iconBtn(R.drawable.ic_person_add, 46) { inviteDialog() }
+        micBtn.setOnLongClickListener { if (Prefs.talkMode != "ptt") { Engine.toggleFullMute(); Haptic.heavy(); true } else false }
+        pontonBtn = round(R.drawable.ic_ponton, "Tryb ponton: wycisz wszystkich") { Engine.toggleAllMute() }
+        srcBtn = round(R.drawable.ic_headset, "Źródło dźwięku: słuchawki / głośnik (przytrzymaj: głośność)") {
+            Prefs.speaker = !Prefs.speaker; AudioRouter.apply(); Haptic.tick(); refresh()
+            Notifier.toast(if (Prefs.speaker) "Dźwięk z głośnika" else "Dźwięk w słuchawkach (jeśli podłączone)")
+        }
+        srcBtn.setOnLongClickListener { volumeDialog(); true }
+        shutter = ShutterButton(this).apply {
+            isClickable = true; contentDescription = "Przycisk główny"
+            setOnClickListener { shutterClick() }
+            setOnLongClickListener { if (mode == 1 || mode == 0) { imageDialog(); true } else false }
+        }
+        ctrlBox = SwipeBox(this).apply {
+            orientation = if (vertical) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL; gravity = Gravity.CENTER
+            val items: List<View> = ordered(listOf(noiseBtn, micBtn, shutter, pontonBtn, srcBtn))
+            for (v in items) {
+                val s = if (v === shutter) dp(76) else dp(52)
+                addView(FrameLayout(context).apply { addView(v, FrameLayout.LayoutParams(s, s, Gravity.CENTER)) },
+                    if (vertical) LinearLayout.LayoutParams(-1, 0, 1f) else LinearLayout.LayoutParams(0, -1, 1f))
+            }
+        }
+        root.addView(ctrlBox, FrameLayout.LayoutParams(0, 0))
 
-        if (!landscape) {
-            val ctrls = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-                addView(cell(gallery), LinearLayout.LayoutParams(0, -2, 1f))
-                addView(cell(micBtn), LinearLayout.LayoutParams(0, -2, 1f))
-                addView(shutter, LinearLayout.LayoutParams(dp(76), dp(76)))
-                addView(cell(spkBtn), LinearLayout.LayoutParams(0, -2, 1f))
-                addView(cell(invite), LinearLayout.LayoutParams(0, -2, 1f))
-            }
-            val bottom = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(dp(8), dp(4), dp(8), dp(16))
-                addView(presets, lp(h = dp(36)))
-                addView(dial, lp(h = dp(64), top = dp(2)))
-                addView(ctrls, lp(top = dp(4)))
-            }
-            root.addView(bottom, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
-        } else {
-            // poziomo: przyciski w kolumnie po prawej (jak w aparacie), zoom tuż obok spustu
-            val side = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
-                setPadding(dp(6), dp(10), dp(6), dp(10))
-                fun sp() = View(context).apply { layoutParams = LinearLayout.LayoutParams(1, 0, 1f) }
-                addView(invite); addView(sp()); addView(spkBtn); addView(sp())
-                addView(shutter, LinearLayout.LayoutParams(dp(76), dp(76))); addView(sp())
-                addView(micBtn); addView(sp()); addView(gallery)
-            }
-            root.addView(side, FrameLayout.LayoutParams(dp(96), -1, Gravity.END))
-            val zoomCol = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-                addView(presets, LinearLayout.LayoutParams(dp(44), -2))
-                addView(dial, LinearLayout.LayoutParams(dp(70), -1))
-            }
-            root.addView(zoomCol, FrameLayout.LayoutParams(dp(118), -1, Gravity.END).apply { rightMargin = dp(96); topMargin = dp(8); bottomMargin = dp(8) })
+        // ---- nazwy trybów przy krawędzi ----
+        modeStrip = ModeStrip(this).apply {
+            axis = orient; selected = mode
+            onSelect = { setMode(it) }
         }
-        // głośność rozmowy: + / − na ekranie (przyciski głośności telefonu mogą mieć inne funkcje)
-        fun volBtn(t: String, up: Boolean) = TextView(this).apply {
-            text = t; gravity = Gravity.CENTER; setTextColor(0xFFFFFFFF.toInt()); textSize = 24f
-            background = android.graphics.drawable.GradientDrawable().apply { shape = android.graphics.drawable.GradientDrawable.OVAL; setColor(0x66000000) }
-            setOnClickListener {
-                if (up) Vol.up(this@CoachActivity) else Vol.down(this@CoachActivity)
-                volToast?.cancel()
-                volToast = android.widget.Toast.makeText(this@CoachActivity, "Głośność rozmowy: " + Vol.label(this@CoachActivity), android.widget.Toast.LENGTH_SHORT).also { it.show() }
-            }
-        }
-        val volCol = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
-            addView(volBtn("+", true), LinearLayout.LayoutParams(dp(46), dp(46)))
-            addView(volBtn("−", false), LinearLayout.LayoutParams(dp(46), dp(46)).apply { topMargin = dp(10) })
-        }
-        root.addView(volCol, FrameLayout.LayoutParams(-2, -2, (if (landscape) Gravity.START else Gravity.END) or Gravity.CENTER_VERTICAL)
-            .apply { if (landscape) leftMargin = dp(10) else rightMargin = dp(10) })
+        root.addView(modeStrip, FrameLayout.LayoutParams(0, 0))
+
+        root.addOnLayoutChangeListener { _, l, t, r, b, _, _, _, _ -> if (r - l != placedW || b - t != placedH) { placedW = r - l; placedH = b - t; root.post { place() } } }
         setContentView(root)
+        applyMode(false)
     }
-    private var volToast: android.widget.Toast? = null
+
+    /** Rozmieszczenie: obraz w proporcjach nagrania (bez ucinania), paski po bokach. */
+    private fun place() {
+        val w = placedW; val h = placedH
+        if (w == 0 || h == 0) return
+        val cut = if (Build.VERSION.SDK_INT >= 28) root.rootWindowInsets?.displayCutout else null
+        val ratio = if (Prefs.aspect == "16:9") 16f / 9f else 4f / 3f
+        val athS = dp(50); val ctrlS = dp(88); val modeS = dp(28)
+        fun set(v: View, x: Int, y: Int, vw: Int, vh: Int) {
+            v.layoutParams = FrameLayout.LayoutParams(vw, vh).apply { leftMargin = x; topMargin = y }
+        }
+        val fw: Int; val fh: Int; val fx: Int; val fy: Int
+        if (orient == 0) {
+            val top = athS + (if (Build.VERSION.SDK_INT >= 28) cut?.safeInsetTop ?: 0 else 0)
+            val availH = h - top - ctrlS - modeS
+            val pw = minOf(w.toFloat(), availH / ratio)
+            fw = pw.toInt(); fh = (pw * ratio).toInt()
+            fx = (w - fw) / 2; fy = top + (availH - fh) / 2
+            set(athScroll, dp(8), top - athS, w - dp(16), athS)
+            set(ctrlBox, 0, h - modeS - ctrlS, w, ctrlS)
+            set(modeStrip, 0, h - modeS, w, modeS)
+        } else {
+            val cl = if (Build.VERSION.SDK_INT >= 28) cut?.safeInsetLeft ?: 0 else 0
+            val cr = if (Build.VERSION.SDK_INT >= 28) cut?.safeInsetRight ?: 0 else 0
+            val availW = w - athS - ctrlS - modeS - cl - cr
+            val ph = minOf(h.toFloat(), availW / ratio)
+            fh = ph.toInt(); fw = (ph * ratio).toInt()
+            fy = (h - fh) / 2
+            if (orient == 1) {
+                set(athScroll, cl, dp(8), athS, h - dp(16))
+                fx = cl + athS + (availW - fw) / 2
+                set(ctrlBox, w - cr - modeS - ctrlS, 0, ctrlS, h)
+                set(modeStrip, w - cr - modeS, 0, modeS, h)
+            } else {
+                set(modeStrip, cl, 0, modeS, h)
+                set(ctrlBox, cl + modeS, 0, ctrlS, h)
+                fx = cl + modeS + ctrlS + (availW - fw) / 2
+                set(athScroll, w - cr - athS, dp(8), athS, h - dp(16))
+            }
+        }
+        set(frameBox, fx, fy, fw, fh)
+        // timer pod wpalonym odliczaniem: margines 2% i wysokość odliczania 8,5% krótszego boku (jak w nagraniu)
+        val short = minOf(fw, fh); val m = (short * 0.02f).toInt()
+        lmBox.layoutParams = FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.END).apply { topMargin = m; rightMargin = m }
+        lmGap.layoutParams = LinearLayout.LayoutParams(1, (short * 0.085f).toInt())
+        // REC i notatka nie nachodzą na wpalony czas GPS w lewym górnym rogu
+        info.layoutParams = if (orient == 0) FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.START).apply { topMargin = m + (short * 0.036f).toInt() + dp(8); leftMargin = m }
+            else FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = m }
+        root.requestLayout()
+    }
+
+    // ---------------- tryby ----------------
+    private fun setMode(m: Int) {
+        val nm = m.coerceIn(0, 4)
+        if (nm == mode) return
+        mode = nm; Haptic.tick(); applyMode(true)
+    }
+
+    private fun applyMode(anim: Boolean) {
+        modeStrip.selected = mode
+        shutter.mode = mode
+        shutter.contentDescription = when (mode) {
+            0 -> "Nagrywanie start / stop (przytrzymaj: obraz)"; 1 -> "Stabilizacja: włącz / wyłącz (przytrzymaj: szczegóły obrazu)"
+            2 -> "Notatka głosowa start / stop"; 3 -> "Galeria – ostatnie nagranie"; else -> "Ustawienia"
+        }
+        if (anim) refresh()
+    }
+
+    /** Przesunięcie palcem po obrazie zmienia tryb (jak w aparacie); szczypanie nadal przybliża. */
+    private inner class SwipeTracker {
+        private var x0 = 0f; private var y0 = 0f; private var multi = false
+        fun feed(e: MotionEvent) {
+            when (e.actionMasked) {
+                MotionEvent.ACTION_DOWN -> { x0 = e.x; y0 = e.y; multi = false }
+                MotionEvent.ACTION_POINTER_DOWN -> multi = true
+                MotionEvent.ACTION_UP -> if (!multi) step(e.x - x0, e.y - y0, dp(56))
+            }
+        }
+    }
+
+    /** dx, dy na ekranie → krok trybu (w układzie pionowym: przesunięcie w lewo = następny tryb). */
+    private fun step(dx: Float, dy: Float, min: Int): Boolean {
+        val main = when (orient) { 1 -> -dy; 2 -> dy; else -> dx }
+        val cross = if (orient == 0) dy else dx
+        if (abs(main) < min || abs(main) < 1.5f * abs(cross)) return false
+        setMode(mode + if (main < 0) 1 else -1)
+        return true
+    }
+
+    /** Rząd przycisków, który przechwytuje przesunięcie palca wzdłuż rzędu (zmiana trybu), a dotknięcia oddaje przyciskom. */
+    private inner class SwipeBox(ctx: android.content.Context) : LinearLayout(ctx) {
+        private val slop = ViewConfiguration.get(ctx).scaledTouchSlop * 2
+        private var x0 = 0f; private var y0 = 0f
+        override fun onInterceptTouchEvent(e: MotionEvent): Boolean {
+            when (e.actionMasked) {
+                MotionEvent.ACTION_DOWN -> { x0 = e.x; y0 = e.y }
+                MotionEvent.ACTION_MOVE -> {
+                    val main = if (orient == 0) e.x - x0 else e.y - y0
+                    val cross = if (orient == 0) e.y - y0 else e.x - x0
+                    if (abs(main) > slop && abs(main) > abs(cross)) return true
+                }
+            }
+            return false
+        }
+        @SuppressLint("ClickableViewAccessibility")
+        override fun onTouchEvent(e: MotionEvent): Boolean {
+            when (e.actionMasked) {
+                MotionEvent.ACTION_DOWN -> { x0 = e.x; y0 = e.y }
+                MotionEvent.ACTION_UP -> step(e.x - x0, e.y - y0, dp(36))
+            }
+            return true
+        }
+    }
+
+    private fun shutterClick() {
+        when (mode) {
+            0 -> toggleRec()
+            1 -> toggleStab()
+            2 -> { val was = VoiceNote.recording; VoiceNote.toggle(this); if (was) Haptic.off() else Haptic.on(); refresh() }
+            3 -> openGallery()
+            else -> openSettings()
+        }
+    }
+
+    private fun toggleStab() {
+        if (CamRec.recording != null) { Notifier.toast("Zatrzymaj nagrywanie, aby zmienić stabilizację"); return }
+        val on = Prefs.stabMode == "off"
+        val m = if (on) Prefs.stabOnMode else "off"
+        Prefs.sp.edit().putString("stab_mode", m).apply()
+        if (on) Haptic.on() else Haptic.off()
+        CamRec.rebind(); refresh()
+        mainHandler.postDelayed({
+            Notifier.toast(when (m) {
+                "super", "superh" -> "Stabilizacja ${if (m == "superh") "SUPER+H" else "SUPER"}: ${CamRec.superInfo}"
+                "eis" -> "Stabilizacja elektroniczna systemu (z optyczną)"
+                else -> "Stabilizacja wyłączona – tylko optyczna (OIS)"
+            }); refresh()
+        }, 800)
+    }
 
     // ---------------- zoom ----------------
     private fun applyZoom(z: Float) {
-        val nz = z.coerceIn(dial.minZ, dial.maxZ)
-        CamRec.setZoom(nz); dial.setZoomValue(nz); highlightPreset()
+        val nz = z.coerceIn(wheel.minZ, wheel.maxZ)
+        CamRec.setZoom(nz); wheel.setZoomValue(nz)
     }
 
     private fun syncZoom() {
+        if (!::wheel.isInitialized) return
         val (mn, mx) = CamRec.zoomRange()
         val key = "$mn-$mx"
-        if (key != rangeKey) {
-            rangeKey = key
-            dial.setRange(mn, mx)
-            presets.removeAllViews()
-            val vals = (listOf(mn) + listOf(1f, 2f, 3f, 5f, 10f, 20f, 30f).filter { it > mn + 0.05f && it <= mx + 0.01f }).distinct()
-            for (v in vals) {
-                val t = text(fmtZ(v), 12f, bold = true).apply {
-                    gravity = Gravity.CENTER; tag = v
-                    background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(glass) }
-                    setOnClickListener { applyZoom(v) }
-                }
-                presets.addView(t, LinearLayout.LayoutParams(dp(38), dp(38)).apply { if (landscape) { topMargin = dp(4); bottomMargin = dp(4) } else { marginStart = dp(4); marginEnd = dp(4) } })
+        if (key != rangeKey) { rangeKey = key; wheel.setRange(mn, mx) }
+        wheel.setZoomValue(CamRec.zoomRatio())
+    }
+
+    // ---------------- szczegóły obrazu (przytrzymanie spustu) ----------------
+    private fun imageDialog() {
+        val box = column(16).apply { gravity = Gravity.START }
+        fun head(t: String) = text(t, 13f, col(R.color.mut), bold = true)
+        fun choice(opts: List<Pair<String, String>>, cur: String, set: (String) -> Unit): View {
+            val g = android.widget.RadioGroup(this)
+            opts.forEachIndexed { i, (k, label) ->
+                g.addView(android.widget.RadioButton(this).apply { id = 1000 + i; text = label; setTextColor(col(R.color.txt)); textSize = 15f; isChecked = k == cur })
             }
+            g.setOnCheckedChangeListener { _, id -> set(opts[id - 1000].first) }
+            return g
         }
-        dial.setZoomValue(CamRec.zoomRatio())
-        highlightPreset()
-    }
-
-    private fun fmtZ(v: Float) = if (v < 1f) String.format(Locale.US, ".%d", Math.round(v * 10)) else "${Math.round(v)}×"
-
-    private fun highlightPreset() {
-        val z = dial.zoom
-        for (i in 0 until presets.childCount) {
-            val t = presets.getChildAt(i) as TextView
-            val v = t.tag as Float
-            val on = abs(v - z) < 0.05f * v
-            t.setTextColor(if (on) ACCENT else Color.WHITE)
-            t.text = if (on && v >= 1f) String.format(Locale.US, "%.1f×", z).replace(".0×", "×") else fmtZ(v)
-        }
-    }
-
-    // ---------------- szybkie ustawienia ----------------
-    private fun qualityMenu(anchor: View) {
-        if (CamRec.recording != null) { Notifier.toast("Zatrzymaj nagrywanie, aby zmienić jakość"); return }
-        val pm = PopupMenu(this, anchor)
-        val opts = listOf("HD" to "HD 720p", "FHD" to "Full HD 1080p", "UHD" to "4K")
-        opts.forEachIndexed { i, (_, label) -> pm.menu.add(0, i, i, label).isCheckable = true }
-        pm.menu.setGroupCheckable(0, true, true)
-        pm.menu.getItem(opts.indexOfFirst { it.first == Prefs.quality }.coerceAtLeast(0)).isChecked = true
-        pm.setOnMenuItemClickListener { item ->
-            Prefs.sp.edit().putString("quality", opts[item.itemId].first).apply()
-            CamRec.rebind(); refresh(); true
-        }
-        pm.show()
-    }
-
-    private fun stabMenu(anchor: View) {
-        if (CamRec.recording != null) { Notifier.toast("Zatrzymaj nagrywanie, aby zmienić stabilizację"); return }
-        val pm = PopupMenu(this, anchor)
-        val opts = listOf("off" to "OIS – optyczna (obiektyw)", "eis" to "EIS – elektroniczna systemowa",
-            "super" to "SUPER – jak Super Steady", "superh" to "SUPER+H – Super + poziomy horyzont")
-        opts.forEachIndexed { i, (_, label) -> pm.menu.add(0, i, i, label).isCheckable = true }
-        pm.menu.setGroupCheckable(0, true, true)
-        pm.menu.getItem(opts.indexOfFirst { it.first == Prefs.stabMode }.coerceAtLeast(0)).isChecked = true
-        pm.setOnMenuItemClickListener { item ->
-            val m = opts[item.itemId].first
+        val busy = CamRec.recording != null
+        box.addView(head("STABILIZACJA" + if (busy) " (zmiana po zakończeniu nagrania)" else ""), lp())
+        box.addView(choice(listOf("off" to "OIS – optyczna (obiektyw)", "eis" to "EIS – elektroniczna systemowa",
+            "super" to "SUPER – jak Super Steady", "superh" to "SUPER+H – Super + poziomy horyzont"), Prefs.stabMode) { m ->
+            if (CamRec.recording != null) { Notifier.toast("Zatrzymaj nagrywanie, aby zmienić stabilizację"); return@choice }
             Prefs.sp.edit().putString("stab_mode", m).apply()
-            CamRec.rebind()
-            mainHandler.postDelayed({
-                Notifier.toast(when (m) {
-                    "super", "superh" -> "SUPER: ${CamRec.superInfo}. Zoom ograniczony do zakresu, w którym działa stabilizacja. Nagranie jest płynniejsze niż podgląd."
-                    "eis" -> "Stabilizacja elektroniczna systemu (z optyczną)"
-                    else -> "Optyczna stabilizacja obiektywu"
-                }); refresh()
-            }, 800)
-            true
+            if (m != "off") Prefs.sp.edit().putString("stab_on_mode", m).apply()
+            Haptic.tick(); CamRec.rebind(); mainHandler.postDelayed({ refresh() }, 800)
+        }, lp())
+        box.addView(head("JAKOŚĆ"), lp(top = dp(14)))
+        box.addView(choice(listOf("HD" to "HD 720p", "FHD" to "Full HD 1080p", "UHD" to "4K"), Prefs.quality) { q ->
+            if (CamRec.recording != null) { Notifier.toast("Zatrzymaj nagrywanie, aby zmienić jakość"); return@choice }
+            Prefs.sp.edit().putString("quality", q).apply(); Haptic.tick(); CamRec.rebind(); refresh()
+        }, lp())
+        if (CamRec.evSupported()) {
+            box.addView(head("JASNOŚĆ"), lp(top = dp(14)))
+            val ev = text(CamRec.evLabel(), 16f, bold = true).apply { gravity = Gravity.CENTER }
+            box.addView(LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+                addView(button("−") { CamRec.nudgeEv(-1); Haptic.tick(); mainHandler.postDelayed({ ev.text = CamRec.evLabel() }, 150) }, LinearLayout.LayoutParams(dp(64), -2))
+                addView(ev.apply { setOnClickListener { CamRec.nudgeEv(0); Haptic.off(); mainHandler.postDelayed({ ev.text = CamRec.evLabel() }, 150) } }, LinearLayout.LayoutParams(0, -2, 1f))
+                addView(button("+") { CamRec.nudgeEv(1); Haptic.tick(); mainHandler.postDelayed({ ev.text = CamRec.evLabel() }, 150) }, LinearLayout.LayoutParams(dp(64), -2))
+            }, lp())
+            box.addView(text("Dotknij wartości, aby wyzerować.", 12f, col(R.color.mut)), lp(top = dp(4)))
         }
-        pm.show()
+        MaterialAlertDialogBuilder(this).setTitle("Obraz").setView(ScrollView(this).apply { addView(box) }).setPositiveButton("Zamknij", null).show()
     }
 
     private fun toggleNoise() {
         val on = !Prefs.coachNoise
         Prefs.sp.edit().putBoolean("coach_noise", on).apply()
         Engine.onSettingChanged("coach_noise")
+        if (on) Haptic.on() else Haptic.off()
         Notifier.toast(if (on) "Redukcja szumów w rozmowie włączona (nagranie bez zmian)" else "Redukcja szumów wyłączona")
         refresh()
     }
 
     private fun updateNote() {
         val rec = VoiceNote.recording
-        if (rec) { val s = (System.currentTimeMillis() - VoiceNote.startedAt) / 1000; notePill.text = String.format(Locale.US, "●  %d:%02d  ■", s / 60, s % 60) }
-        else notePill.text = if (VoiceNote.processing) "Zapis…" else "🎙 Notatka"
-        notePill.background = roundBg(if (rec) Color.parseColor("#E6FF3B30") else glass, dp(16).toFloat())
+        notePill.visibility = if (rec || VoiceNote.processing) View.VISIBLE else View.GONE
+        if (rec) { val s = (System.currentTimeMillis() - VoiceNote.startedAt) / 1000; notePill.text = String.format(Locale.US, "●  NOTATKA %d:%02d", s / 60, s % 60) }
+        else if (VoiceNote.processing) notePill.text = "Zapis notatki…"
+        notePill.setTextColor(if (rec) ROSE else Color.WHITE)
+        shutter.active = when (mode) { 1 -> Prefs.stabMode != "off"; 2 -> rec; else -> false }
     }
 
     private fun updateRecTime() {
+        if (!::recPill.isInitialized) return
         updateNote()
         val r = CamRec.recording != null
-        recInfo.visibility = if (r || CamRec.muxing) View.VISIBLE else View.GONE
-        if (r) { val s = (System.currentTimeMillis() - CamRec.recStartedAt) / 1000; recInfo.text = String.format(Locale.US, "●  %02d:%02d", s / 60, s % 60) }
-        else if (CamRec.muxing) recInfo.text = "Zapis…"
+        recPill.visibility = if (r || CamRec.muxing) View.VISIBLE else View.GONE
+        if (r) {
+            val s = (System.currentTimeMillis() - CamRec.recStartedAt) / 1000
+            val t = if (s >= 3600) String.format(Locale.US, "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60) else String.format(Locale.US, "%02d:%02d", s / 60, s % 60)
+            val sp = android.text.SpannableString("●  $t")
+            sp.setSpan(android.text.style.ForegroundColorSpan(if (s % 2 == 0L) ROSE else 0x66D4707C), 0, 1, 0)
+            recPill.text = sp
+        } else if (CamRec.muxing) recPill.text = "Zapis…"
     }
 
     override fun onEngineChanged() {
@@ -519,60 +560,88 @@ class CoachActivity : AppCompatActivity(), Engine.Ui {
     private fun roomName() = if (isHost) Prefs.currentRoom().name else Engine.athRoomName.ifEmpty { "Pokój" }
     private fun roomCode() = if (isHost) Prefs.currentRoom().code else Engine.athCode
 
+    private fun initials(n: String): String {
+        val parts = n.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+        return when {
+            parts.size >= 2 -> "${parts[0][0]}${parts[1][0]}"
+            parts.isNotEmpty() -> parts[0].take(2)
+            else -> "?"
+        }.uppercase(Locale.getDefault())
+    }
+
+    private fun square(): PressText = PressText(this).apply {
+        gravity = Gravity.CENTER; typeface = Typeface.DEFAULT_BOLD; textSize = 12f; isClickable = true
+        setTextColor(TXT)
+    }
+
     private fun refresh() {
-        val all = Engine.athletesView; val on = all.count { it.status == "online" }
-        statusPill.text = "$on" + (if (all.size > on) "/${all.size}" else "") + (if (landscape) "" else "  ·  ${roomName().take(10)}")
-        statusPill.setTextColor(if (Engine.signalOpen && (isHost || Engine.athLink)) Color.WHITE else ACCENT)
-        evTxt.text = CamRec.evLabel()
-        evTxt.setTextColor(if (Prefs.evIndex != 0) ACCENT else Color.WHITE)
-        evBox.visibility = if (CamRec.camera == null || CamRec.evSupported()) View.VISIBLE else View.GONE
-        qualityPill.text = when (Prefs.quality) { "HD" -> "HD"; "UHD" -> "4K"; else -> "FHD" }
-        val sm = Prefs.stabMode
-        stabPill.text = when (sm) { "eis" -> "EIS"; "super" -> "SUPER"; "superh" -> "SUPER+H"; else -> "OIS" }
-        val stabOn = sm != "off"
-        stabPill.setTextColor(if (stabOn) ACCENT else Color.WHITE)
-        stabPill.compoundDrawablesRelative[0]?.mutate()?.setTint(if (stabOn) ACCENT else Color.WHITE)
-        noiseBtn.state(Prefs.coachNoise)
+        if (!::shutter.isInitialized) return
+        val all = Engine.athletesView
+        // przyciski
+        noiseBtn.state(if (Prefs.coachNoise) ACCENT else TILE, if (Prefs.coachNoise) INK else TXT)
         val ptt = Prefs.talkMode == "ptt"
         val talking = if (ptt) Engine.pttActive else Engine.micOn
         micBtn.setImageResource(if (talking && !Engine.fullMute) R.drawable.ic_mic else R.drawable.ic_mic_off)
         when {
-            Engine.fullMute -> micBtn.state(true, warn = true)
-            ptt -> { micBtn.state(Engine.pttActive); if (!Engine.pttActive) micBtn.alpha = 1f }
-            else -> { micBtn.state(true, warn = !Engine.micOn); if (Engine.micOn) micBtn.imageTintList = ColorStateList.valueOf(Color.WHITE) }
+            Engine.fullMute -> micBtn.state(ROSE, INK)
+            ptt -> micBtn.state(if (Engine.pttActive) ACCENT else TILE, if (Engine.pttActive) INK else TXT)
+            !Engine.micOn -> micBtn.state(ROSE, INK)
+            else -> micBtn.state(TILE, TXT)
         }
+        pontonBtn.state(if (Engine.allMute) ROSE else TILE, if (Engine.allMute) INK else TXT)
+        srcBtn.setImageResource(if (Engine.fullMute) R.drawable.ic_volume_off else if (Prefs.speaker) R.drawable.ic_volume_up else R.drawable.ic_headset)
+        shutter.recording = CamRec.recording != null
+        shutter.mode = mode
         val soloName = Engine.soloCid?.let { id -> all.firstOrNull { it.cid == id }?.name }
         muteBanner.visibility = if (Engine.fullMute || soloName != null) View.VISIBLE else View.GONE
-        muteBanner.text = if (Engine.allMute) "TRYB PONTON – WYCISZONO WSZYSTKICH – dotknij, aby przywrócić" else if (Engine.fullMute) "WYCISZONO WSZYSTKO – dotknij, aby przywrócić" else "Mówisz tylko do: $soloName – dotknij, aby mówić do wszystkich"
-        spkBtn.setImageResource(if (Engine.fullMute) R.drawable.ic_volume_off else if (Prefs.speaker) R.drawable.ic_volume_up else R.drawable.ic_headset)
-        shutter.recording = CamRec.recording != null
+        muteBanner.text = if (Engine.allMute) "PONTON – wyciszono wszystkich · dotknij, aby przywrócić" else if (Engine.fullMute) "Wyciszono wszystko · dotknij, aby przywrócić" else "Mówisz tylko do: $soloName · dotknij, aby wrócić"
         updateRecTime()
-        // zawodnicy – każdy z osobnym wyciszeniem. Listę przebudowujemy tylko, gdy coś się w niej zmieniło:
-        // odświeżanie co 2 s (licznik danych) podmieniałoby przyciski pod palcem i gubiło dotknięcia.
-        val sig = roomCode() + "#" + Engine.soloCid + "#" + all.joinToString("|") { "${it.cid}:${it.name}:${it.status}:${it.muted}:${it.sendOn}" }
+        // kwadraty osób – przebudowa tylko przy zmianie (odświeżanie co 2 s gubiłoby dotknięcia)
+        val sig = roomCode() + "#" + Engine.soloCid + "#" + Engine.signalOpen + "#" + all.joinToString("|") { "${it.cid}:${it.name}:${it.status}:${it.muted}:${it.sendOn}" }
         if (sig == listSig) return
         listSig = sig
-        athList.removeAllViews()
+        athBox.removeAllViews()
+        val vertical = orient != 0
+        val size = dp(38)
+        val items = ArrayList<View>()
+        // pokój: liczba połączonych (dotknij – panel pokoju)
+        val on = all.count { it.status == "online" }
+        items.add(square().apply {
+            text = "$on"; setCompoundDrawablesWithIntrinsicBounds(0, R.drawable.ic_group, 0, 0); compoundDrawablePadding = 0
+            textSize = 10f; setPadding(0, dp(3), 0, dp(2))
+            compoundDrawableTintList = ColorStateList.valueOf(if (Engine.signalOpen) TXT else TERRA)
+            background = roundBg(ZONE, dp(8).toFloat())
+            contentDescription = "Pokój ${roomName()}: połączonych $on z ${all.size}"
+            setOnClickListener { roomPanel() }
+        })
         for (a in all) {
             val solo = Engine.soloCid == a.cid
-            val dotColor = when (a.status) { "online" -> 0xFF30D158.toInt(); "offline" -> 0xFFFF453A.toInt(); else -> ACCENT }
-            val chip = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-                background = roundBg(if (solo) 0x66FFD60A else glass, dp(16).toFloat()); setPadding(dp(9), dp(5), dp(7), dp(5))
-                alpha = if (a.status == "offline") 0.6f else 1f
-                contentDescription = "${a.name}: dotknij, aby wyciszyć; przytrzymaj, aby mówić tylko do tej osoby"
-                setOnClickListener { Engine.toggleAthleteMute(a.cid) }
-                setOnLongClickListener { Engine.setSolo(if (solo) null else a.cid); true }
-            }
-            chip.addView(View(this).apply { background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(dotColor) } },
-                LinearLayout.LayoutParams(dp(8), dp(8)).apply { marginEnd = dp(6) })
-            chip.addView(text(a.name, 13f, bold = true).apply { maxLines = 1 })
-            if (a.muted || !a.sendOn) chip.addView(ImageView(this).apply {
-                setImageResource(if (a.muted) R.drawable.ic_volume_off else R.drawable.ic_mic_off)
-                imageTintList = ColorStateList.valueOf(0xFFFF453A.toInt())
-            }, LinearLayout.LayoutParams(dp(16), dp(16)).apply { marginStart = dp(4) })
-            athList.addView(chip, LinearLayout.LayoutParams(-2, -2).apply { if (landscape) bottomMargin = dp(5) else marginEnd = dp(5) })
+            val off = a.status != "online"
+            val warn = a.muted || !a.sendOn
+            items.add(FrameLayout(this).apply {
+                addView(square().apply {
+                    text = initials(a.name)
+                    background = GradientDrawable().apply {
+                        cornerRadius = dp(8).toFloat()
+                        if (off) { setColor(Color.TRANSPARENT); setStroke(dp(1), LINE, dp(4).toFloat(), dp(3).toFloat()) } else setColor(if (solo) ACCENT else TILE)
+                    }
+                    setTextColor(if (off) MUT else if (solo) INK else TXT)
+                    contentDescription = "${a.name}${if (off) " – brak połączenia" else ""}: dotknij, aby wyciszyć; przytrzymaj, aby mówić tylko do tej osoby"
+                    setOnClickListener { val m = a.muted; Engine.toggleAthleteMute(a.cid); if (m) Haptic.on() else Haptic.off() }
+                    setOnLongClickListener { Engine.setSolo(if (solo) null else a.cid); Haptic.heavy(); true }
+                }, FrameLayout.LayoutParams(-1, -1))
+                if (warn) addView(View(context).apply { background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(ROSE); setStroke(dp(2), BG) } },
+                    FrameLayout.LayoutParams(dp(12), dp(12), Gravity.BOTTOM or Gravity.END))
+            })
         }
+        items.add(square().apply {
+            setCompoundDrawablesWithIntrinsicBounds(0, R.drawable.ic_plus, 0, 0); setPadding(0, dp(8), 0, 0)
+            compoundDrawableTintList = ColorStateList.valueOf(TXT)
+            background = GradientDrawable().apply { cornerRadius = dp(8).toFloat(); setStroke(dp(1), LINE) }
+            contentDescription = "Zaproś zawodnika"
+            setOnClickListener { inviteDialog() }
+        })
+        for (v in ordered(items)) athBox.addView(v, LinearLayout.LayoutParams(size, size).apply { if (vertical) { topMargin = dp(3); bottomMargin = dp(3) } else { marginStart = dp(3); marginEnd = dp(3) } })
     }
 
     private fun toggleRec() {
