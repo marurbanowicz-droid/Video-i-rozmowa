@@ -31,6 +31,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import androidx.core.content.ContextCompat
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
 import androidx.camera.view.PreviewView
@@ -54,6 +55,8 @@ class CoachActivity : AppCompatActivity(), Engine.Ui {
     private lateinit var wheel: HalfWheel
     private lateinit var info: LinearLayout
     private lateinit var lmBox: LinearLayout
+    private lateinit var volCol: LinearLayout
+    private lateinit var volPct: TextView
     private lateinit var athBox: LinearLayout
     private lateinit var athScroll: ViewGroup
     private lateinit var ctrlBox: LinearLayout
@@ -270,6 +273,25 @@ class CoachActivity : AppCompatActivity(), Engine.Ui {
             addView(lmRow, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(6) })
         }
         frameBox.addView(lmBox, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.END))
+        // głośność rozmowy: + / − na obrazie (przyciski głośności telefonu mogą mieć inne funkcje)
+        fun volBtn(t: String, up: Boolean) = PressText(this).apply {
+            text = t; gravity = Gravity.CENTER; setTextColor(Color.WHITE); textSize = 24f; isClickable = true
+            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0x99000000.toInt()) }
+            contentDescription = if (up) "Głośniej" else "Ciszej"
+            setOnClickListener { if (up) Vol.up(this@CoachActivity) else Vol.down(this@CoachActivity); Haptic.tick(); volPct.text = "${Vol.pct(this@CoachActivity)}%" }
+        }
+        volPct = TextView(this).apply {
+            gravity = Gravity.CENTER; setTextColor(Color.WHITE); textSize = 12f; typeface = Typeface.DEFAULT_BOLD
+            setShadowLayer(4f, 0f, 0f, Color.BLACK); text = "${Vol.pct(this@CoachActivity)}%"
+            setOnClickListener { volumeDialog() }
+        }
+        volCol = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
+            addView(volBtn("+", true), LinearLayout.LayoutParams(dp(46), dp(46)))
+            addView(volPct, LinearLayout.LayoutParams(dp(52), -2).apply { topMargin = dp(4); bottomMargin = dp(4) })
+            addView(volBtn("−", false), LinearLayout.LayoutParams(dp(46), dp(46)))
+        }
+        frameBox.addView(volCol, FrameLayout.LayoutParams(-2, -2, Gravity.END or Gravity.CENTER_VERTICAL))
         root.addView(frameBox, FrameLayout.LayoutParams(0, 0))
 
         // ---- połączone osoby: małe kwadraty ----
@@ -337,36 +359,34 @@ class CoachActivity : AppCompatActivity(), Engine.Ui {
             v.layoutParams = FrameLayout.LayoutParams(vw, vh).apply { leftMargin = x; topMargin = y }
         }
         val fw: Int; val fh: Int; val fx: Int; val fy: Int
-        var over = 0   // ile obrazu leży pod rzędem przycisków
+        // jak w aparacie Samsunga: czarne pasy z osobami i nazwami trybów, rząd przycisków nasunięty na obraz
+        val inset = dp(12)
+        val over = ctrlS + inset   // ile brzegu obrazu zajmują przyciski
         if (orient == 0) {
             val top = athS + (if (Build.VERSION.SDK_INT >= 28) cut?.safeInsetTop ?: 0 else 0)
-            val availH = h - top - ctrlS - modeS
-            // obraz na całą szerokość; gdy brak miejsca, wchodzi pod rząd przycisków (jak w aparacie)
-            val pw = minOf(w.toFloat(), (availH + ctrlS) / ratio)
+            val availH = h - top - modeS
+            val pw = minOf(w.toFloat(), availH / ratio)
             fw = pw.toInt(); fh = (pw * ratio).toInt()
-            fx = (w - fw) / 2
-            fy = if (fh <= availH) top + (availH - fh) / 2 else top
-            over = maxOf(0, fy + fh - (h - modeS - ctrlS))
+            fx = (w - fw) / 2; fy = top + (availH - fh) / 2
             set(athScroll, dp(8), top - athS, w - dp(16), athS)
-            set(ctrlBox, 0, h - modeS - ctrlS, w, ctrlS)
-            set(modeStrip, 0, h - modeS, w, modeS)
+            set(ctrlBox, 0, fy + fh - over, w, ctrlS)
+            set(modeStrip, 0, fy + fh, w, modeS)
         } else {
             val cl = if (Build.VERSION.SDK_INT >= 28) cut?.safeInsetLeft ?: 0 else 0
             val cr = if (Build.VERSION.SDK_INT >= 28) cut?.safeInsetRight ?: 0 else 0
-            val availW = w - athS - ctrlS - modeS - cl - cr
-            val ph = minOf(h.toFloat(), (availW + ctrlS) / ratio)
+            val availW = w - athS - modeS - cl - cr
+            val ph = minOf(h.toFloat(), availW / ratio)
             fh = ph.toInt(); fw = (ph * ratio).toInt()
             fy = (h - fh) / 2
-            over = maxOf(0, fw - availW)
             if (orient == 1) {
                 set(athScroll, cl, dp(8), athS, h - dp(16))
-                fx = cl + athS + maxOf(0, availW - fw) / 2
-                set(ctrlBox, w - cr - modeS - ctrlS, 0, ctrlS, h)
-                set(modeStrip, w - cr - modeS, 0, modeS, h)
+                fx = cl + athS + (availW - fw) / 2
+                set(ctrlBox, fx + fw - over, 0, ctrlS, h)
+                set(modeStrip, fx + fw, 0, modeS, h)
             } else {
-                set(modeStrip, cl, 0, modeS, h)
-                set(ctrlBox, cl + modeS, 0, ctrlS, h)
-                fx = if (fw <= availW) cl + modeS + ctrlS + (availW - fw) / 2 else w - cr - athS - fw
+                fx = cl + modeS + (availW - fw) / 2
+                set(modeStrip, fx - modeS, 0, modeS, h)
+                set(ctrlBox, fx + inset, 0, ctrlS, h)
                 set(athScroll, w - cr - athS, dp(8), athS, h - dp(16))
             }
         }
@@ -374,7 +394,9 @@ class CoachActivity : AppCompatActivity(), Engine.Ui {
         // timer pod wpalonym odliczaniem: margines 2% i wysokość odliczania 8,5% krótszego boku (jak w nagraniu)
         val short = minOf(fw, fh); val m = (short * 0.02f).toInt()
         lmBox.layoutParams = FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.END).apply { topMargin = m; rightMargin = m + if (orient == 1) over else 0 }
-        // koło zoomu odsunięte od przycisków, gdy obraz wchodzi pod nie
+        volCol.layoutParams = FrameLayout.LayoutParams(-2, -2, Gravity.CENTER_VERTICAL or if (orient == 1) Gravity.START else Gravity.END)
+            .apply { leftMargin = dp(10); rightMargin = dp(10) }
+        // koło zoomu nad rzędem przycisków
         wheel.layoutParams = FrameLayout.LayoutParams(-1, -1).apply {
             when (orient) { 0 -> bottomMargin = over; 1 -> rightMargin = over; else -> leftMargin = over }
         }
@@ -611,6 +633,7 @@ class CoachActivity : AppCompatActivity(), Engine.Ui {
         pontonBtn.state(if (Engine.allMute) ROSE else TILE, if (Engine.allMute) INK else TXT)
         srcBtn.setImageResource(if (Engine.fullMute) R.drawable.ic_volume_off else if (Prefs.speaker) R.drawable.ic_volume_up else R.drawable.ic_headset)
         shutter.recording = CamRec.recording != null
+        volPct.text = "${Vol.pct(this)}%"
         shutter.mode = mode
         val soloName = Engine.soloCid?.let { id -> all.firstOrNull { it.cid == id }?.name }
         muteBanner.visibility = if (Engine.fullMute || soloName != null) View.VISIBLE else View.GONE
@@ -627,8 +650,9 @@ class CoachActivity : AppCompatActivity(), Engine.Ui {
         // pokój: liczba połączonych (dotknij – panel pokoju)
         val on = all.count { it.status == "online" }
         items.add(square().apply {
-            text = "$on"; setCompoundDrawablesWithIntrinsicBounds(0, R.drawable.ic_group, 0, 0); compoundDrawablePadding = 0
-            textSize = 10f; setPadding(0, dp(3), 0, dp(2))
+            text = "$on"; compoundDrawablePadding = 0; includeFontPadding = false
+            setCompoundDrawables(null, ContextCompat.getDrawable(context, R.drawable.ic_group)?.mutate()?.apply { setBounds(0, 0, dp(18), dp(18)) }, null, null)
+            textSize = 11f; setPadding(0, dp(2), 0, dp(2))
             compoundDrawableTintList = ColorStateList.valueOf(if (Engine.signalOpen) TXT else TERRA)
             background = roundBg(ZONE, dp(8).toFloat())
             contentDescription = "Pokój ${roomName()}: połączonych $on z ${all.size}"
