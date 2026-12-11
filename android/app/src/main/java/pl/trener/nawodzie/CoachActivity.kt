@@ -387,7 +387,7 @@ class CoachActivity : AppCompatActivity(), Engine.Ui {
         modeStrip.selected = mode
         shutter.mode = mode
         shutter.contentDescription = when (mode) {
-            0 -> "Nagrywanie start / stop (przytrzymaj: obraz)"; 1 -> "Stabilizacja: włącz / wyłącz (przytrzymaj: szczegóły obrazu)"
+            0 -> "Nagrywanie start / stop (przytrzymaj: obraz)"; 1 -> "Nagrywanie ze stabilizacją start / stop (przytrzymaj: szczegóły obrazu)"
             2 -> "Notatka głosowa start / stop"; 3 -> "Galeria – ostatnie nagranie"; else -> "Ustawienia"
         }
         if (anim) refresh()
@@ -442,27 +442,36 @@ class CoachActivity : AppCompatActivity(), Engine.Ui {
     private fun shutterClick() {
         when (mode) {
             0 -> toggleRec()
-            1 -> toggleStab()
+            1 -> recordStab()
             2 -> { val was = VoiceNote.recording; VoiceNote.toggle(this); if (was) Haptic.off() else Haptic.on(); refresh() }
             3 -> openGallery()
             else -> openSettings()
         }
     }
 
-    private fun toggleStab() {
-        if (CamRec.recording != null) { Notifier.toast("Zatrzymaj nagrywanie, aby zmienić stabilizację"); return }
-        val on = Prefs.stabMode == "off"
-        val m = if (on) Prefs.stabOnMode else "off"
-        Prefs.sp.edit().putString("stab_mode", m).apply()
-        if (on) Haptic.on() else Haptic.off()
+    /** Poprzedni tryb stabilizacji, gdy nagranie ze stabilizacją (tryb STABILIZACJA) zmieniło go tylko na czas nagrania. */
+    private var stabBefore: String? = null
+    private var wasRec = false
+
+    /** Spust w trybie STABILIZACJA: start nagrania ze stabilizacją (tryb z ustawień), stop kończy nagranie i przywraca poprzedni tryb. */
+    private fun recordStab() {
+        if (CamRec.recording != null) { toggleRec(); return }
+        val cur = Prefs.stabMode
+        val want = Prefs.stabOnMode
+        if (cur == want) { toggleRec(); return }
+        stabBefore = cur
+        Prefs.sp.edit().putString("stab_mode", want).apply()
         CamRec.rebind(); refresh()
         mainHandler.postDelayed({
-            Notifier.toast(when (m) {
-                "super", "superh" -> "Stabilizacja ${if (m == "superh") "SUPER+H" else "SUPER"}: ${CamRec.superInfo}"
-                "eis" -> "Stabilizacja elektroniczna systemu (z optyczną)"
-                else -> "Stabilizacja wyłączona – tylko optyczna (OIS)"
-            }); refresh()
-        }, 800)
+            if (CamRec.recording == null) toggleRec()
+        }, 900)
+    }
+
+    private fun restoreStab() {
+        val b = stabBefore ?: return
+        stabBefore = null
+        Prefs.sp.edit().putString("stab_mode", b).apply()
+        CamRec.rebind()
     }
 
     // ---------------- zoom ----------------
@@ -534,13 +543,15 @@ class CoachActivity : AppCompatActivity(), Engine.Ui {
         if (rec) { val s = (System.currentTimeMillis() - VoiceNote.startedAt) / 1000; notePill.text = String.format(Locale.US, "●  NOTATKA %d:%02d", s / 60, s % 60) }
         else if (VoiceNote.processing) notePill.text = "Zapis notatki…"
         notePill.setTextColor(if (rec) ROSE else Color.WHITE)
-        shutter.active = when (mode) { 1 -> Prefs.stabMode != "off"; 2 -> rec; else -> false }
+        shutter.active = when (mode) { 1 -> CamRec.recording != null; 2 -> rec; else -> false }
     }
 
     private fun updateRecTime() {
         if (!::recPill.isInitialized) return
         updateNote()
         val r = CamRec.recording != null
+        if (wasRec && !r) restoreStab()
+        wasRec = r
         recPill.visibility = if (r || CamRec.muxing) View.VISIBLE else View.GONE
         if (r) {
             val s = (System.currentTimeMillis() - CamRec.recStartedAt) / 1000
@@ -645,7 +656,7 @@ class CoachActivity : AppCompatActivity(), Engine.Ui {
     }
 
     private fun toggleRec() {
-        if (CamRec.recording != null) CamRec.stopRec() else CamRec.startRec(this)
+        if (CamRec.recording != null) { CamRec.stopRec(); restoreStab() } else CamRec.startRec(this)
         SessionService.refresh(this)
         refresh()
     }
