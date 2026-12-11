@@ -57,6 +57,8 @@ fun cmpVer(a: String, b: String): Int {
 object Notifier {
     private lateinit var app: Context
     private var tone: ToneGenerator? = null
+    /** Sygnał „wycisz wszystko” – cichszy o ok. 40% (poprzednio zniekształcał). */
+    private var toneMute: ToneGenerator? = null
     private var tts: TextToSpeech? = null
     private var ttsReady = false
 
@@ -80,6 +82,10 @@ object Notifier {
             val g = tone ?: ToneGenerator(AudioManager.STREAM_VOICE_CALL, 90).also { tone = it }
             // tryb ponton: własna melodia (inna niż sygnały mikrofonu) – włączenie: trzy tony w dół, wyłączenie: trzy w górę
             if (kind == "ponton_on" || kind == "ponton_off") { melody(kind == "ponton_on"); return@onMain }
+            if (kind == "mute_on" || kind == "mute_off") {
+                val m = toneMute ?: ToneGenerator(AudioManager.STREAM_VOICE_CALL, 54).also { toneMute = it }
+                m.startTone(if (kind == "mute_on") ToneGenerator.TONE_PROP_NACK else ToneGenerator.TONE_PROP_ACK, 450); return@onMain
+            }
             val t = when (kind) {
                 "join" -> ToneGenerator.TONE_PROP_ACK
                 "back" -> ToneGenerator.TONE_PROP_BEEP2
@@ -106,7 +112,7 @@ object Notifier {
                     for (i in 0 until nLen) {
                         val env = minOf(1.0, i / 160.0, (nLen - i) / 400.0)
                         val x = Math.sin(2 * Math.PI * f * i / sr) * 0.8 + Math.sin(4 * Math.PI * f * i / sr) * 0.15
-                        pcm[o + i] = (x * env * 0.55 * Short.MAX_VALUE).toInt().toShort()
+                        pcm[o + i] = (x * env * 0.33 * Short.MAX_VALUE).toInt().toShort()
                     }
                     o += nLen + gap
                 }
