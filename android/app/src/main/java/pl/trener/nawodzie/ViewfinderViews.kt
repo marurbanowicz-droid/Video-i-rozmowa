@@ -314,7 +314,16 @@ class ShutterButton(ctx: Context) : View(ctx) {
             field = v
             anim?.cancel()
             anim = ValueAnimator.ofFloat(p, if (v) 1f else 0f).setDuration(240).apply { addUpdateListener { p = it.animatedValue as Float; invalidate() }; start() }
+            pulseAnim?.cancel(); pulse = 0f
+            if (v) pulseAnim = ValueAnimator.ofFloat(0f, 1f).setDuration(1100).apply {
+                repeatCount = ValueAnimator.INFINITE; repeatMode = ValueAnimator.REVERSE
+                addUpdateListener { pulse = it.animatedValue as Float; invalidate() }; start()
+            }
+            invalidate()
         }
+    private var pulse = 0f
+    private var pulseAnim: ValueAnimator? = null
+    override fun onDetachedFromWindow() { pulseAnim?.cancel(); super.onDetachedFromWindow() }
     /** 0 nagrywanie, 1 stabilizacja, 2 notatka, 3 galeria, 4 ustawienia. */
     var mode = 0
         set(v) {
@@ -338,21 +347,34 @@ class ShutterButton(ctx: Context) : View(ctx) {
     override fun onDraw(c: Canvas) {
         val cx = width / 2f; val cy = height / 2f
         val r = minOf(width, height) / 2f - 3f * d
-        ring.color = if (mode == 1 && active) ACCENT else TXT
-        c.drawCircle(cx, cy, r, ring)
         val inner = (r - 7f * d) * swap
-        if (mode == 0) {
+        if (mode == 0 || mode == 1) {
+            // nagrywanie (z stabilizacją w trybie 1): czerwone koło → kwadrat stop, pulsujący czerwony pierścień
+            if (recording) {
+                ring.color = ROSE; ring.alpha = (255 * (0.45f + 0.55f * pulse)).toInt(); ring.strokeWidth = (3f + 3f * pulse) * d
+            } else { ring.color = if (mode == 1) ACCENT else TXT; ring.strokeWidth = 4f * d }
+            c.drawCircle(cx, cy, r, ring)
+            ring.alpha = 255; ring.strokeWidth = 4f * d
             fill.color = ROSE
             val half = inner * (1f - 0.45f * p)
             val corner = half * (1f - 0.75f * p)
             c.drawRoundRect(RectF(cx - half, cy - half, cx + half, cy + half), corner, corner, fill)
+            if (mode == 1) {
+                val ic = icon(R.drawable.ic_stab) ?: return
+                ic.setTint(0xFFFFFFFF.toInt())
+                val s = (13f * d * swap * (1f - 0.3f * p)).toInt()
+                ic.setBounds((cx - s).toInt(), (cy - s).toInt(), (cx + s).toInt(), (cy + s).toInt())
+                ic.draw(c)
+            }
             return
         }
-        fill.color = when (mode) { 1 -> if (active) ACCENT else TILE; 2 -> if (active) ROSE else TILE; else -> TILE }
+        ring.color = TXT
+        c.drawCircle(cx, cy, r, ring)
+        fill.color = when (mode) { 2 -> if (active) ROSE else TILE; else -> TILE }
         c.drawCircle(cx, cy, inner, fill)
         val res = when (mode) { 1 -> R.drawable.ic_stab; 2 -> R.drawable.ic_note; 3 -> R.drawable.ic_gallery; else -> R.drawable.ic_settings }
         val ic = icon(res) ?: return
-        ic.setTint(if ((mode == 1 || mode == 2) && active) INK else TXT)
+        ic.setTint(if (mode == 2 && active) INK else TXT)
         val s = (15f * d * swap).toInt()
         ic.setBounds((cx - s).toInt(), (cy - s).toInt(), (cx + s).toInt(), (cy + s).toInt())
         ic.draw(c)
