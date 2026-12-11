@@ -714,7 +714,7 @@ object Engine {
     fun toggleFullMute() = exec.execute {
         fullMute = !fullMute; applyLocal(); applyRemote(); changed()
         if (role == Role.ATHLETE) sendStatus()
-        Notifier.beep(if (fullMute) "mute_on" else "mute_off")
+        Notifier.beep(if (fullMute) "leave" else "join")
         Notifier.toast(if (fullMute) "Wyciszono wszystko (mikrofon i dźwięk)" else "Dźwięk przywrócony")
     }
     fun toggleAllMute() = setAllMute(!allMute)
