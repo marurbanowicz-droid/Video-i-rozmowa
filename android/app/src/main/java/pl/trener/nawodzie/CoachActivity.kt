@@ -217,7 +217,7 @@ class CoachActivity : AppCompatActivity(), Engine.Ui {
         }
         frameBox.addView(wheel, FrameLayout.LayoutParams(-1, -1))
         val scale = ScaleGestureDetector(this, object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
-            override fun onScale(det: ScaleGestureDetector): Boolean { applyZoom(wheel.zoom * det.scaleFactor); return true }
+            override fun onScale(det: ScaleGestureDetector): Boolean { val z0 = wheel.zoom; applyZoom(z0 * det.scaleFactor); wheel.feel(z0, wheel.zoom); return true }
         })
         val swipe = SwipeTracker()
         preview.setOnTouchListener { _, e -> scale.onTouchEvent(e); if (!scale.isInProgress) swipe.feed(e); true }

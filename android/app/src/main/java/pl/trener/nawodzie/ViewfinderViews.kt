@@ -22,6 +22,7 @@ import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.hypot
+import kotlin.math.floor
 import kotlin.math.ln
 import kotlin.math.roundToInt
 import kotlin.math.sin
@@ -148,6 +149,22 @@ class HalfWheel(ctx: Context) : View(ctx) {
     private var downChip = -1
     private var lastMajor = -1f
 
+    private var lastFeel = 0L
+    /**
+     * Wibracja przy zmianie zoomu (pokrętło i szczypanie): lekkie tyknięcie co ok. 6 % zmiany
+     * (0,1× przy ×1,5), mocniejsze przy przejściu przez ×0.6, ×1, ×3 i ×10 oraz na końcu zakresu.
+     */
+    fun feel(old: Float, new: Float) {
+        if (old == new) return
+        val lo = minOf(old, new); val hi = maxOf(old, new)
+        if (presets.any { it in minZ..maxZ && it > lo && it <= hi } || (new <= minZ && old > minZ) || (new >= maxZ && old < maxZ)) { Haptic.on(); lastFeel = System.currentTimeMillis(); return }
+        val step = ln(1.06f)
+        if (floor(ln(old) / step) != floor(ln(new) / step)) {
+            val now = System.currentTimeMillis()
+            if (now - lastFeel >= 30) { Haptic.tick(); lastFeel = now }
+        }
+    }
+
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(e: MotionEvent): Boolean {
         when (e.actionMasked) {
@@ -165,10 +182,8 @@ class HalfWheel(ctx: Context) : View(ctx) {
                 val p = phiOf(e.x, e.y); val dp = p - lastPhi; lastPhi = p
                 val nz = exp(ln(zoom) - dp / K).coerceIn(minZ, maxZ)
                 if (nz != zoom) {
+                    feel(zoom, nz)
                     zoom = nz
-                    val near = ticks.firstOrNull { it.second && abs(it.first - nz) < 0.03f * it.first }?.first ?: -1f
-                    if (near > 0 && near != lastMajor) Haptic.tick()
-                    lastMajor = near
                     onZoom?.invoke(nz); invalidate()
                 }
                 return true
@@ -176,7 +191,7 @@ class HalfWheel(ctx: Context) : View(ctx) {
             MotionEvent.ACTION_UP -> {
                 if (downChip >= 0) {
                     chipRect(downChip, rect); rect.inset(-10 * d, -10 * d)
-                    if (rect.contains(e.x, e.y)) { zoom = presets[downChip].coerceIn(minZ, maxZ); Haptic.tick(); onZoom?.invoke(zoom); invalidate() }
+                    if (rect.contains(e.x, e.y)) { zoom = presets[downChip].coerceIn(minZ, maxZ); Haptic.on(); onZoom?.invoke(zoom); invalidate() }
                 }
                 dragging = false; downChip = -1; return true
             }
