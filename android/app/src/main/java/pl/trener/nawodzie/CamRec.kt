@@ -215,7 +215,7 @@ object CamRec {
     /** Nowa próba z wybraną liczbą klatek (po zmianie FPS lub jakości). */
     fun resetFps() { fpsFailed = false }
 
-    fun rebind() = onMain {
+    fun rebind(): Unit = onMain {
         if (recording != null) { pendingRebind = true; return@onMain }
         val p = provider ?: return@onMain
         val o = owner ?: return@onMain
