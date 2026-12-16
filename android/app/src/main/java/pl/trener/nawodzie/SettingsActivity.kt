@@ -65,6 +65,15 @@ class SettingsFragment : PreferenceFragmentCompat(), SharedPreferences.OnSharedP
         if (coach) {
             val img = cat("Obraz i nagrywanie", "rec")
             img.list("quality", "Jakość nagrania", arrayOf("HD 720p (~45 MB/min)", "Full HD 1080p (~105 MB/min)", "4K (~300 MB/min)"), arrayOf("HD", "FHD", "UHD"), "FHD")
+            run {
+                val ch = CamRec.fpsChoices()
+                img.list("fps", "Klatki na sekundę (FPS)", (listOf("Automatycznie (zwykle 30)") + ch.map { "$it kl./s" + if (it > 30) " – plik większy, telefon grzeje się szybciej" else "" }).toTypedArray(),
+                    (listOf("0") + ch.map { "$it" }).toTypedArray(), "0")
+                img.action("8K", if (CamRec.maxSizeText.isEmpty()) "Otwórz ekran nagrywania, żeby sprawdzić możliwości aparatu."
+                    else "Aparat udostępnia aplikacjom najwyżej ${CamRec.maxSizeText}. " + (if (CamRec.maxSizeText.split("×").firstOrNull()?.toIntOrNull() ?: 0 >= 7680)
+                        "Biblioteka kamery Androida (CameraX) nagrywa jednak najwyżej 4K, więc 8K nie jest jeszcze dostępne w aplikacji."
+                        else "8K nagrywa tylko aparat Samsunga – innym aplikacjom telefon go nie udostępnia.")) {}
+            }
             img.list("aspect", "Proporcje obrazu", arrayOf("4:3", "16:9 (panoramiczne, jak aparat Samsunga)"), arrayOf("4:3", "16:9"), "16:9")
             img.sw("watermark", "Czas GPS i odliczanie na nagraniu", "Czas każdej klatki (z GPS, co do milisekundy) w lewym górnym rogu i odliczanie ostatniej minuty w prawym – do synchronizacji z GPX.", true)
             img.sw("mp4_meta", "Czas także w pliku MP4 (eksperyment)", "Zapisuje czas pierwszej klatki w nagłówku MP4 i dopisuje blok z JSON na końcu pliku. Plik JSON obok filmu powstaje zawsze. Włącz tylko do prób – część odtwarzaczy może go źle odczytać.", false)
@@ -257,7 +266,8 @@ class SettingsFragment : PreferenceFragmentCompat(), SharedPreferences.OnSharedP
             "rec_raw" -> Notifier.toast("Zmiana zadziała od następnej sesji")
             "standby_coach", "standby_ath" -> StandbyService.ensure(requireContext())
             "sport_inv_h", "sport_inv_v", "sport_inv_roll" -> {}
-            "quality", "stab_mode", "aspect", "watermark", "stab_smooth", "stab_t_ms", "stab_rs", "stab_fscale", "stab_invert", "stab_rawcal" -> {
+            "quality", "fps", "stab_mode", "aspect", "watermark", "stab_smooth", "stab_t_ms", "stab_rs", "stab_fscale", "stab_invert", "stab_rawcal" -> {
+                if (key == "quality" || key == "fps") CamRec.resetFps()
                 if (CamRec.recording != null) Notifier.toast("Zmiana zadziała po zakończeniu nagrania")
                 else CamRec.rebind()
             }
