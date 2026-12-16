@@ -99,8 +99,9 @@ class CoachActivity : AppCompatActivity(), Engine.Ui {
         val on = t != null
         lmIdle.visibility = if (on) View.GONE else View.VISIBLE
         lmRow.visibility = if (on) View.VISIBLE else View.GONE
-        // odliczanie jest wpalane w obraz (widać je też na podglądzie); osobne pole tylko przy wyłączonym wpalaniu
-        val burned = Prefs.watermark
+        // odliczanie jest wpalane w obraz (widać je też na podglądzie); osobne pole przy wyłączonym wpalaniu
+        // oraz w poziomie z przyciskami po prawej, gdzie wpalone odliczanie leży pod rzędem przycisków
+        val burned = Prefs.watermark && orient != 1
         lmText.visibility = if (on && !burned) View.VISIBLE else View.GONE
         lmGap.visibility = if (on && burned) View.VISIBLE else View.GONE
         val before = on && !t!!.startsWith("+")
@@ -243,28 +244,28 @@ class CoachActivity : AppCompatActivity(), Engine.Ui {
         val mono = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
         lmIdle = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-            background = roundBg(0xB81C1A18.toInt(), dp(22).toFloat()); setPadding(dp(12), 0, dp(16), 0)
-            minimumHeight = dp(44); isClickable = true
+            background = roundBg(0xB81C1A18.toInt(), dp(28).toFloat()); setPadding(dp(16), 0, dp(20), 0)
+            minimumHeight = dp(56); isClickable = true
             contentDescription = "Timer startu: wciśnij na sygnał minuty do startu"
-            addView(ImageView(context).apply { setImageResource(R.drawable.ic_timer); imageTintList = ColorStateList.valueOf(Color.WHITE) }, LinearLayout.LayoutParams(dp(20), dp(20)))
-            addView(text("1:00", 18f, 0xFFE5B49F.toInt(), bold = true).apply { typeface = mono; setPadding(dp(8), 0, dp(8), 0) })
-            addView(text("TIMER", 12f, Color.WHITE, bold = true))
+            addView(ImageView(context).apply { setImageResource(R.drawable.ic_timer); imageTintList = ColorStateList.valueOf(Color.WHITE) }, LinearLayout.LayoutParams(dp(26), dp(26)))
+            addView(text("1:00", 24f, 0xFFE5B49F.toInt(), bold = true).apply { typeface = mono; setPadding(dp(10), 0, dp(10), 0) })
+            addView(text("TIMER", 15f, Color.WHITE, bold = true))
             setOnClickListener { LastMinute.press(); Haptic.heavy(); updateLm() }
         }
-        lmText = text("", 24f, Color.WHITE, bold = true).apply {
-            typeface = mono; background = roundBg(BRICK, dp(8).toFloat()); setPadding(dp(12), dp(2), dp(12), dp(2)); visibility = View.GONE
+        lmText = text("", 34f, Color.WHITE, bold = true).apply {
+            typeface = mono; background = roundBg(BRICK, dp(10).toFloat()); setPadding(dp(14), dp(2), dp(14), dp(2)); visibility = View.GONE
         }
         lmGap = View(this).apply { visibility = View.GONE }
         fun lmBtn(t: String, desc: String, f: () -> Unit) = PressText(this).apply {
-            text = t; setTextColor(Color.WHITE); textSize = 13f; typeface = Typeface.DEFAULT_BOLD; gravity = Gravity.CENTER
+            text = t; setTextColor(Color.WHITE); textSize = 18f; typeface = Typeface.DEFAULT_BOLD; gravity = Gravity.CENTER
             contentDescription = desc; isClickable = true; setOnClickListener { f(); updateLm() }
         }
         lmRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; visibility = View.GONE
-            background = roundBg(0xB81C1A18.toInt(), dp(22).toFloat()); setPadding(dp(4), dp(4), dp(4), dp(4))
-            addView(lmBtn("0:30", "Sygnał 30 sekund do startu – wyrównaj odliczanie") { LastMinute.sync(30); Haptic.tick() }, LinearLayout.LayoutParams(dp(54), dp(36)))
-            addView(lmBtn("0:15", "Sygnał 15 sekund do startu – wyrównaj odliczanie") { LastMinute.sync(15); Haptic.tick() }, LinearLayout.LayoutParams(dp(54), dp(36)))
-            addView(lmBtn("×", "Wyłącz timer") { LastMinute.cancel(); Haptic.off() }, LinearLayout.LayoutParams(dp(40), dp(36)))
+            background = roundBg(0xB81C1A18.toInt(), dp(30).toFloat()); setPadding(dp(5), dp(5), dp(5), dp(5))
+            addView(lmBtn("0:30", "Sygnał 30 sekund do startu – wyrównaj odliczanie") { LastMinute.sync(30); Haptic.tick() }, LinearLayout.LayoutParams(dp(76), dp(52)))
+            addView(lmBtn("0:15", "Sygnał 15 sekund do startu – wyrównaj odliczanie") { LastMinute.sync(15); Haptic.tick() }, LinearLayout.LayoutParams(dp(76), dp(52)))
+            addView(lmBtn("×", "Wyłącz timer") { LastMinute.cancel(); Haptic.off() }, LinearLayout.LayoutParams(dp(56), dp(52)))
         }
         lmBox = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; gravity = Gravity.END
@@ -543,8 +544,15 @@ class CoachActivity : AppCompatActivity(), Engine.Ui {
         box.addView(head("JAKOŚĆ"), lp(top = dp(14)))
         box.addView(choice(listOf("HD" to "HD 720p", "FHD" to "Full HD 1080p", "UHD" to "4K"), Prefs.quality) { q ->
             if (CamRec.recording != null) { Notifier.toast("Zatrzymaj nagrywanie, aby zmienić jakość"); return@choice }
-            Prefs.sp.edit().putString("quality", q).apply(); Haptic.tick(); CamRec.rebind(); refresh()
+            Prefs.sp.edit().putString("quality", q).apply(); Haptic.tick(); CamRec.resetFps(); CamRec.rebind(); refresh()
         }, lp())
+        box.addView(head("KLATKI NA SEKUNDĘ"), lp(top = dp(14)))
+        box.addView(choice(listOf("0" to "Auto") + CamRec.fpsChoices().map { "$it" to "$it" }, "${Prefs.fps}") { f ->
+            if (CamRec.recording != null) { Notifier.toast("Zatrzymaj nagrywanie, aby zmienić liczbę klatek"); return@choice }
+            Prefs.sp.edit().putString("fps", f).apply(); Haptic.tick(); CamRec.resetFps(); CamRec.rebind(); refresh()
+        }, lp())
+        box.addView(text("Wybór zależy od jakości: lista pokazuje tylko to, co aparat obsługuje przy tej rozdzielczości. 8K: " +
+            "aplikacje mogą nagrywać najwyżej 4K.", 12f, col(R.color.mut)), lp(top = dp(4)))
         if (CamRec.evSupported()) {
             box.addView(head("JASNOŚĆ"), lp(top = dp(14)))
             val ev = text(CamRec.evLabel(), 16f, bold = true).apply { gravity = Gravity.CENTER }

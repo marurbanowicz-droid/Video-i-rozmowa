@@ -46,6 +46,8 @@ object Prefs {
     val athWind get() = sp.getBoolean("ath_wind", true)
     val crosstalk get() = sp.getBoolean("crosstalk", true)
     val quality: String get() = sp.getString("quality", "FHD") ?: "FHD"
+    /** Liczba klatek na sekundę nagrania; 0 = automatycznie (zwykle 30). */
+    val fps: Int get() = (sp.getString("fps", "0") ?: "0").toIntOrNull() ?: 0
     /** off | std (systemowa) | sport (duże kadrowanie + żyroskop) */
     /** off – optyczna (OIS); eis – systemowa elektroniczna; super – jak Super Steady; superh – super + poziomy horyzont. */
     val stabMode: String get() = (sp.getString("stab_mode", "off") ?: "off").let { if (it in setOf("off", "eis", "super", "superh")) it else "off" }

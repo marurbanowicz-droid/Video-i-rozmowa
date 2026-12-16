@@ -4,6 +4,9 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CaptureRequest
+import android.util.Range
+import android.util.Size
+import android.graphics.SurfaceTexture
 import androidx.camera.camera2.interop.Camera2CameraInfo
 import androidx.camera.core.CameraInfo
 import android.net.Uri
@@ -127,6 +130,42 @@ object CamRec {
     private var eMin = 1f; private var eMax = 1f
     /** Opis, z którego obiektywu korzysta tryb SUPER (do komunikatu). */
     var superInfo = ""; private set
+    /** Liczby klatek na sekundę obsługiwane przez aparat (stałe zakresy), np. [24, 30, 60]. */
+    @Volatile var fpsOptions: List<Int> = emptyList(); private set
+    /** Najwyższa liczba klatek przy rozdzielczości HD / FHD / UHD (z danych aparatu; 0 = nieznana). */
+    @Volatile var fpsMaxByQuality: Map<String, Int> = emptyMap(); private set
+    /** Największa rozdzielczość, jaką aparat udostępnia aplikacjom, np. "7680×4320". */
+    @Volatile var maxSizeText = ""; private set
+    @Volatile var fpsActive = 0; private set
+    private var fpsFailed = false
+    @Volatile private var curPw: PcmWriter? = null
+
+    private fun readCaps(info: CameraInfo) {
+        try {
+            val r = info.supportedFrameRateRanges
+            val fixed = r.filter { it.lower == it.upper }.map { it.upper }
+            fpsOptions = (fixed.ifEmpty { r.map { it.upper } }).filter { it in 10..240 }.distinct().sorted()
+        } catch (_: Throwable) {}
+        try {
+            val map = Camera2CameraInfo.from(info).getCameraCharacteristic(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP) ?: return
+            val sizes = map.getOutputSizes(SurfaceTexture::class.java) ?: return
+            val big = sizes.maxByOrNull { it.width.toLong() * it.height } ?: return
+            maxSizeText = "${big.width}×${big.height}"
+            fun maxFps(w: Int, h: Int): Int {
+                val sz = sizes.filter { it.width >= w && it.height >= h }.minByOrNull { it.width.toLong() * it.height } ?: return 0
+                val d = try { map.getOutputMinFrameDuration(SurfaceTexture::class.java, sz) } catch (_: Throwable) { 0L }
+                return if (d > 0) Math.round(1e9 / d).toInt() else 0
+            }
+            fpsMaxByQuality = mapOf("HD" to maxFps(1280, 720), "FHD" to maxFps(1920, 1080), "UHD" to maxFps(3840, 2160))
+        } catch (_: Throwable) {}
+    }
+
+    /** Opcje FPS do wyboru przy danej jakości (bez tych, których aparat nie da rady przy tej rozdzielczości). */
+    fun fpsChoices(quality: String = Prefs.quality): List<Int> {
+        val mx = fpsMaxByQuality[quality] ?: 0
+        val opts = fpsOptions.ifEmpty { listOf(24, 30, 60) }
+        return if (mx > 0) opts.filter { it <= mx + 1 } else opts
+    }
     private var logHeader: List<String> = emptyList()
 
     /** Ogniskowa / dłuższy bok matrycy. Z kilku ogniskowych (aparat logiczny) wybiera najbliższą obiektywowi ~24 mm. */
@@ -173,7 +212,10 @@ object CamRec {
     }
 
     /** Ponowne podpięcie kamery – po zmianie jakości lub stabilizacji (nie w trakcie nagrywania). */
-    fun rebind() = onMain {
+    /** Nowa próba z wybraną liczbą klatek (po zmianie FPS lub jakości). */
+    fun resetFps() { fpsFailed = false }
+
+    fun rebind(): Unit = onMain {
         if (recording != null) { pendingRebind = true; return@onMain }
         val p = provider ?: return@onMain
         val o = owner ?: return@onMain
@@ -235,11 +277,17 @@ object CamRec {
                 eMax = E_MAX.toFloat().coerceAtLeast(rng.second)
                 zCzMax = rng.second
             }
-            val (q, br) = when (Prefs.quality) {
+            info?.let { readCaps(it) }
+            val (q, br0) = when (Prefs.quality) {
                 "HD" -> Quality.HD to 6_000_000
                 "UHD" -> Quality.UHD to 40_000_000
                 else -> Quality.FHD to 14_000_000
             }
+            // liczba klatek: tylko jeśli aparat ją obsługuje przy tej jakości; po nieudanej próbie – automatycznie
+            val fpsWant = Prefs.fps
+            val fps = if (fpsWant > 0 && !fpsFailed && fpsWant in fpsChoices()) fpsWant else 0
+            fpsActive = fps
+            val br = if (fps > 30) (br0.toLong() * fps / 30).toInt() else br0
             val recorder = Recorder.Builder()
                 .setQualitySelector(QualitySelector.from(q, FallbackStrategy.lowerQualityOrHigherThan(Quality.SD)))
                 .setTargetVideoEncodingBitRate(br)
@@ -250,6 +298,7 @@ object CamRec {
                 .setAspectRatioStrategy(if (wide) AspectRatioStrategy.RATIO_16_9_FALLBACK_AUTO_STRATEGY else AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY).build())
             if (want && prevStabOk) pb.setPreviewStabilizationEnabled(true)
             val vb = VideoCapture.Builder(recorder).setTargetRotation(rotation)
+            if (fps > 0) { pb.setTargetFrameRate(Range(fps, fps)); vb.setTargetFrameRate(Range(fps, fps)) }
             if (want && !prevStabOk && vidStabOk) vb.setVideoStabilizationEnabled(true)
             val glMode = superMode || (passMode && info != null)
             if (mode == "eis") {
@@ -324,7 +373,14 @@ object CamRec {
             preview = pv; videoCapture = vc
             if (superOn) setZoom(userZoom.coerceIn(eMin, eMax))
         } catch (e: Exception) {
-            Log.e(TAG, "bind", e); Notifier.toast("Błąd kamery: ${e.message}")
+            Log.e(TAG, "bind", e)
+            if (fpsActive > 0 && !fpsFailed) {
+                fpsFailed = true; fpsActive = 0
+                Notifier.toast("${Prefs.fps} kl./s nie działa w tym ustawieniu – nagrywam z automatyczną liczbą klatek")
+                mainHandler.post { rebind() }
+                return@onMain
+            }
+            Notifier.toast("Błąd kamery: ${e.message}")
         }
         notifyChange()
         pendingStart?.let { c -> pendingStart = null; mainHandler.postDelayed({ if (recording == null) startRec(c) }, 400) }
@@ -499,6 +555,9 @@ object CamRec {
         }
         Engine.pcmSink = sink
         recStartedAt = System.currentTimeMillis()
+        // sygnał startu nie może trafić do nagrania: przez pierwsze 0,8 s zapisujemy ciszę (czas nagrania się nie zmienia)
+        pw.muteUntil = android.os.SystemClock.elapsedRealtime() + 800
+        curPw = pw
         Notifier.recCue(true)
         notifyChange()
         return true
@@ -507,6 +566,9 @@ object CamRec {
     /** W trybie Horyzont płynny obraz w nagraniu jest opóźniony – zatrzymujemy chwilę później, żeby nic nie uciąć. */
     fun stopRec() {
         val r = recording ?: return
+        // sygnał końca też nie trafia do nagrania: od teraz cisza do zatrzymania
+        curPw?.muteFrom = android.os.SystemClock.elapsedRealtime() + 50
+        curPw = null
         Notifier.recCue(false)
         val d = videoDelayMs
         if (d > 0) mainHandler.postDelayed({ try { r.stop() } catch (_: Exception) {} }, d + 150L)
@@ -608,14 +670,25 @@ object CamRec {
         @Volatile var sampleRate = 0; private set
         @Volatile var channels = 1; private set
         fun activate() { active = true }
+        @Volatile var muteUntil = 0L
+        @Volatile var muteFrom = Long.MAX_VALUE
+        private var zeros = ByteArray(0)
         @Synchronized fun write(data: ByteArray, sr: Int, ch: Int) {
             if (!active || closed) return
+            val now = android.os.SystemClock.elapsedRealtime()
+            if (now < muteUntil || now >= muteFrom) {
+                if (zeros.size < data.size) zeros = ByteArray(data.size)
+                return writeRaw(zeros, data.size, sr, ch)
+            }
+            writeRaw(data, data.size, sr, ch)
+        }
+        private fun writeRaw(data: ByteArray, len: Int, sr: Int, ch: Int) {
             if (sampleRate == 0) {
                 sampleRate = sr; channels = ch
                 try { meta.writeText("$sr,$ch") } catch (_: Exception) {}
             }
             if (sr != sampleRate || ch != channels) return
-            try { out.write(data) } catch (_: Exception) {}
+            try { out.write(data, 0, len) } catch (_: Exception) {}
         }
         @Synchronized fun close() { if (closed) return; closed = true; try { out.flush(); out.close() } catch (_: Exception) {} }
     }
