@@ -77,7 +77,7 @@ class AthleteActivity : AppCompatActivity(), Engine.Ui {
 
         // nagłówek: pokój, stan połączenia, ustawienia
         title = label("Pokój", 17f).apply { gravity = Gravity.START; ellipsize = android.text.TextUtils.TruncateAt.END }
-        status = label("Łączenie…", 11f, MUT, Fonts.bold).apply { gravity = Gravity.START; ellipsize = android.text.TextUtils.TruncateAt.END }
+        status = label("Łączenie…", 11f, MUT, Fonts.bold).apply { maxLines = 2; gravity = Gravity.START; ellipsize = android.text.TextUtils.TruncateAt.END }
         val leaveBtn = label("Rozłącz", 14f, ACCENT).apply { icon(R.drawable.ic_power, ACCENT); setPadding(dp(16), 0, dp(16), 0); isClickable = true; setOnClickListener { Haptic.tick(); leave() } }
         val head = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL

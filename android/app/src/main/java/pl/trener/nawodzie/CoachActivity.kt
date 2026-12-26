@@ -360,7 +360,7 @@ class CoachActivity : AppCompatActivity(), Engine.Ui {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; isClickable = true; minimumHeight = dp(44)
             contentDescription = "Panel pokoju"
             addView(ImageView(context).apply { setImageResource(R.drawable.ic_sail); imageTintList = ColorStateList.valueOf(ACCENT) }, LinearLayout.LayoutParams(dp(28), dp(28)).apply { marginEnd = dp(9) })
-            addView(LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; addView(brandName); addView(brandSub, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(3) }) })
+            addView(LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; addView(brandName, LinearLayout.LayoutParams(-2, -2)); addView(brandSub, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(3) }) })
             setOnClickListener { Haptic.tick(); roomPanel() }
         }
         root.addView(brand, FrameLayout.LayoutParams(-2, -2))
@@ -415,7 +415,7 @@ class CoachActivity : AppCompatActivity(), Engine.Ui {
             addView(lmA, LinearLayout.LayoutParams(dp(56), dp(48)).apply { marginEnd = dp(6) })
             addView(lmText, LinearLayout.LayoutParams(dp(96), dp(48)))
             addView(lmB, LinearLayout.LayoutParams(dp(56), dp(48)).apply { marginStart = dp(6) })
-            addView(lmBtn("×").apply { textSize = 22f; contentDescription = "Wyłącz timer"; setOnClickListener { LastMinute.cancel(); Haptic.off(); updateLm() } }, LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginStart = dp(6) })
+            addView(lmBtn("×").apply { textSize = 28f; contentDescription = "Wyłącz timer"; setOnClickListener { LastMinute.cancel(); Haptic.off(); updateLm() } }, LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginStart = dp(6) })
         }
         lmBox = FrameLayout(this).apply {
             clipChildren = false
@@ -473,7 +473,7 @@ class CoachActivity : AppCompatActivity(), Engine.Ui {
             val ty = maxOf(fy + dp(12), top + dp(44 + 12)).coerceAtMost(top + dp(80))
             center(lmBox, w / 2, ty, w, dp(48))
             center(info, w / 2, ty + dp(58), w - dp(24))
-            volScale.layoutParams = FrameLayout.LayoutParams(dp(92), minOf(dp(300), h - bh - ty - dp(66)), Gravity.TOP or Gravity.END).apply { topMargin = ty + dp(60); rightMargin = dp(8) }
+            volScale.layoutParams = FrameLayout.LayoutParams(dp(92), minOf(dp(300), h - bh - ty - dp(110)), Gravity.TOP or Gravity.END).apply { topMargin = ty + dp(104); rightMargin = dp(8) }
         } else {
             val fh = minOf(h.toFloat(), w / ratio).toInt(); val fw = (fh * ratio).toInt()
             // środek obrazu na środku ekranu; pas z pigułkami po stronie górnej krawędzi telefonu

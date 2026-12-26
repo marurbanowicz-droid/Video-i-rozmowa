@@ -290,11 +290,13 @@ class TileButton(ctx: Context, icon: Int, label: String) : View(ctx) {
 
     override fun onDraw(c: Canvas) {
         val cx = width / 2f; val cy = height / 2f; val h = 29f * d
-        if (k > 0f) { bg.color = ACCENT; bg.alpha = (255 * k).toInt(); rect.set(cx - minOf(30f * d, cx), cy - h, cx + minOf(30f * d, cx), cy + h); c.drawRoundRect(rect, 20 * d, 20 * d, bg) }
+        if (k > 0f) { bg.color = ACCENT; bg.alpha = (255 * k).toInt(); rect.set(cx - minOf(34f * d, cx), cy - h, cx + minOf(34f * d, cx), cy + h); c.drawRoundRect(rect, 20 * d, 20 * d, bg) }
         val col = mix(TXT, INK, k)
         c.save(); c.rotate(turn, cx, cy)
         dr?.at(cx, cy - 8 * d, 11 * d, col, c)
-        tp.color = col
+        tp.color = col; tp.textSize = 10.5f * d
+        val room = (if (turn == 0f) minOf(width.toFloat(), 68f * d) else 58f * d) - 7 * d     // podpis mieści się w tle przycisku
+        val tw = tp.measureText(label); if (tw > room) tp.textSize *= room / tw
         if (k < 0.5f) tp.setShadowLayer(3f * d, 0f, d, 0xB0000810.toInt()) else tp.clearShadowLayer()
         c.drawText(label, cx, cy + 19 * d, tp)
         c.restore()
@@ -380,7 +382,7 @@ class ShutterPill(ctx: Context) : View(ctx) {
         if (recording && mode != 0) {
             c.save(); c.rotate(turn, cx, cy)
             time.textSize = 13f * d; time.color = 0xFF1B0A0D.toInt()
-            val w = time.measureText(recText) / 2 + 9 * d; val by = cy - (if (turn == 0f) 29 else 46) * d
+            val w = time.measureText(recText) / 2 + 9 * d; val by = cy - (if (turn == 0f) 36 else 53) * d
             fill.color = TXT; rect.set(cx - w, by - 11 * d, cx + w, by + 11 * d); c.drawRoundRect(rect, 11 * d, 11 * d, fill)
             c.drawText(recText, cx, time.mid(by), time); c.restore()
         }
