@@ -43,8 +43,8 @@ fun Context.button(label: String, style: String = "normal", onClick: (View) -> U
         cornerRadius = dp(14)
         minHeight = dp(58)
         val (bg, fg) = when (style) {
-            "primary" -> col(R.color.acc) to col(R.color.ink)
-            "danger" -> Color.parseColor("#3A2427") to Color.parseColor("#F2B6BD")
+            "primary" -> ACCENT to INK
+            "danger" -> col(R.color.card) to ACCENT
             "warn" -> col(R.color.warn) to col(R.color.ink)
             else -> col(R.color.card) to col(R.color.txt)
         }
@@ -93,6 +93,16 @@ fun Context.askBatteryOnce(force: Boolean = false) {
         }
         .setNegativeButton("Później", null)
         .show()
+}
+
+/** Kolor akcentu w oknach i przełącznikach (własny kolor dotyczy tylko ekranów trenera i zawodnika). Wywołać przed super.onCreate(). */
+fun android.app.Activity.applyAccent() {
+    when (ACCENT) {
+        0xFF94AE97.toInt() -> theme.applyStyle(R.style.Accent_Sage, true)
+        0xFFC4907A.toInt() -> theme.applyStyle(R.style.Accent_Terra, true)
+        0xFFC9C2B8.toInt() -> theme.applyStyle(R.style.Accent_Warm, true)
+        0xFFF1E65C.toInt() -> theme.applyStyle(R.style.Accent_Yellow, true)
+    }
 }
 
 fun sdkAtLeast(v: Int) = Build.VERSION.SDK_INT >= v

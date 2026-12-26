@@ -79,10 +79,21 @@ object Prefs {
     val turnUrl: String get() = (sp.getString("turn_url", "") ?: "").trim()
     val webUrl: String get() = (sp.getString("web_url", BuildConfig.WEB_URL) ?: BuildConfig.WEB_URL).trim().ifEmpty { BuildConfig.WEB_URL }
     val audioOffsetMs: Long get() = (sp.getString("audio_offset", "0") ?: "0").trim().toLongOrNull() ?: 0L
-    /** Notatki głosowe: transkrypcja i opcjonalny klucz OpenAI (Whisper). */
+    /** Notatki głosowe: opcjonalny klucz OpenAI (używany, dopóki model w telefonie nie jest pobrany). */
     /** Nagranie z surowego mikrofonu (bez redukcji szumów i AGC systemu) – przy starcie sesji. */
     val recRaw get() = sp.getBoolean("rec_raw", false)
-    val noteTranscribe get() = sp.getBoolean("note_transcribe", true)
+    /** Domyślny zapis notatki: co (text | audio | both) i gdzie (obsidian | phone | all). */
+    val noteWhat: String get() = (sp.getString("note_what", NoteStore.TEXT) ?: NoteStore.TEXT)
+    val noteDest: String get() = (sp.getString("note_dest", NoteStore.OBSIDIAN) ?: NoteStore.OBSIDIAN)
+    /** Folder w Obsidianie wybrany w systemowym oknie. */
+    var obsidianTree: String
+        get() = sp.getString("obsidian_tree", "") ?: ""
+        set(v) = sp.edit().putString("obsidian_tree", v).apply()
+    /** Kolor akcentu (Ustawienia → Wygląd). */
+    val accent: Int get() {
+        val v = sp.getString("accent", "#D4707C") ?: "#D4707C"
+        return try { android.graphics.Color.parseColor(if (v == "own") (sp.getString("accent_own", "#D46E7A") ?: "#D46E7A").trim() else v) or (0xFF shl 24) } catch (_: Exception) { 0xFFD4707C.toInt() }
+    }
     val openaiKey: String get() = (sp.getString("openai_key", "") ?: "").trim()
     val nSound get() = sp.getBoolean("n_sound", true)
     val nText get() = sp.getBoolean("n_text", true)

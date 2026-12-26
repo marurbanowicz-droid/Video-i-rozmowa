@@ -501,7 +501,8 @@ void main() { gl_FragColor = texture2D(sTex, vT); }"""
     private val wideCalF = if (calDev) 1.05 else 1.0
     private val rsDir = Prefs.stabRs
     private val invert = Prefs.stabInvert
-    private val watermark = Prefs.watermark
+    // napisy tylko na nagraniu: na podglądzie czas do startu pokazuje interfejs (wspólny tor podglądu i nagrania nadal je pokazuje)
+    private val watermark = Prefs.watermark && targets != CameraEffect.PREVIEW
 
     // ---- GL ----
     private class Prog(val id: Int, val aPos: Int, val aTex: Int, val uPre: Int, val uH: Int, val uPost: Int, val uRs: Int, val uRv: Int)

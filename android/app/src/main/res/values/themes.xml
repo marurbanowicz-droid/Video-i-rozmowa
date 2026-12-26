@@ -15,4 +15,32 @@
         <item name="android:statusBarColor">@android:color/black</item>
         <item name="android:navigationBarColor">@android:color/black</item>
     </style>
+    <style name="Accent.Sage" parent="">
+        <item name="colorPrimary">#94AE97</item>
+        <item name="colorOnPrimary">#1B0A0D</item>
+        <item name="colorSecondary">#94AE97</item>
+        <item name="colorAccent">#94AE97</item>
+        <item name="colorControlActivated">#94AE97</item>
+    </style>
+    <style name="Accent.Terra" parent="">
+        <item name="colorPrimary">#C4907A</item>
+        <item name="colorOnPrimary">#1B0A0D</item>
+        <item name="colorSecondary">#C4907A</item>
+        <item name="colorAccent">#C4907A</item>
+        <item name="colorControlActivated">#C4907A</item>
+    </style>
+    <style name="Accent.Warm" parent="">
+        <item name="colorPrimary">#C9C2B8</item>
+        <item name="colorOnPrimary">#1B0A0D</item>
+        <item name="colorSecondary">#C9C2B8</item>
+        <item name="colorAccent">#C9C2B8</item>
+        <item name="colorControlActivated">#C9C2B8</item>
+    </style>
+    <style name="Accent.Yellow" parent="">
+        <item name="colorPrimary">#F1E65C</item>
+        <item name="colorOnPrimary">#1B0A0D</item>
+        <item name="colorSecondary">#F1E65C</item>
+        <item name="colorAccent">#F1E65C</item>
+        <item name="colorControlActivated">#F1E65C</item>
+    </style>
 </resources>

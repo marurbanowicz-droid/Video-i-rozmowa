@@ -4,43 +4,54 @@ import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Canvas
+import android.graphics.LinearGradient
 import android.graphics.Paint
-import android.graphics.Path
 import android.graphics.RectF
+import android.graphics.Shader
 import android.graphics.Typeface
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.view.MotionEvent
+import android.view.VelocityTracker
 import android.view.View
+import android.view.animation.DecelerateInterpolator
 import android.view.animation.OvershootInterpolator
-import androidx.appcompat.widget.AppCompatImageButton
 import androidx.appcompat.widget.AppCompatTextView
 import androidx.core.content.ContextCompat
+import androidx.core.content.res.ResourcesCompat
 import java.util.Locale
 import kotlin.math.abs
-import kotlin.math.atan2
-import kotlin.math.cos
 import kotlin.math.exp
-import kotlin.math.hypot
 import kotlin.math.floor
 import kotlin.math.ln
 import kotlin.math.roundToInt
-import kotlin.math.sin
 
-// Paleta NCS (wersja ciemna)
-const val ACCENT = 0xFF94AE97.toInt()   // S 2020-G10Y szałwia – włączone / aktywne
-const val ROSE = 0xFFD4707C.toInt()     // S 1050-R10B róż koralowy – nagrywanie, wyciszenie, uwaga
-const val TERRA = 0xFFC4907A.toInt()    // S 2030-Y70R terakota – czas
-const val BEIGE = 0xFFC9C2B8.toInt()    // S 2005-Y20R ciepła szarość
-const val BG = 0xFF1C1A18.toInt()
-const val PANEL = 0xFF24211E.toInt()
-const val ZONE = 0xFF2E2A27.toInt()
-const val TILE = 0xFF3B3632.toInt()
-const val LINE = 0xFF5A534D.toInt()
-const val TXT = 0xFFEDE8E1.toInt()
-const val MUT = 0xFFA39B91.toInt()
-const val INK = 0xFF1C1A18.toInt()
-const val BRICK = 0xFFA2543F.toInt()    // odliczanie wpalane w nagranie
+// Paleta: czerń z odcieniem granatu i jeden kolor akcentu, wybierany w ustawieniach (domyślnie malinowy NCS S 1050-R10B)
+val ACCENT: Int get() = Prefs.accent
+/** Napisy i ikony na tle akcentu – ciemne, a przy ciemnym akcencie białe. */
+val INK: Int get() {
+    val c = ACCENT
+    fun l(s: Int): Double { val v = ((c shr s) and 255) / 255.0; return if (v <= .04) v / 12.92 else Math.pow((v + .055) / 1.055, 2.4) }
+    return if (.2126 * l(16) + .7152 * l(8) + .0722 * l(0) > .2) 0xFF1B0A0D.toInt() else 0xFFFFFFFF.toInt()
+}
+const val SAGE = 0xFF94AE97.toInt()     // po starcie
+const val BG = 0xFF04090D.toInt()
+const val GLASS = 0xD9122029.toInt()    // tło pigułek na obrazie
+const val TILE = 0xFF22313B.toInt()
+const val LINE = 0xFF42525D.toInt()
+const val TXT = 0xFFFFFFFF.toInt()
+const val MUT = 0xFFA9B6BE.toInt()
+
+/** Krój pisma ekranów trenera i zawodnika (Manrope, licencja OFL). */
+object Fonts {
+    var semi: Typeface = Typeface.DEFAULT; private set
+    var bold: Typeface = Typeface.DEFAULT_BOLD; private set
+    var extra: Typeface = Typeface.DEFAULT_BOLD; private set
+    fun init(ctx: Context) {
+        fun f(id: Int, d: Typeface) = try { ResourcesCompat.getFont(ctx, id) ?: d } catch (_: Throwable) { d }
+        semi = f(R.font.manrope_semibold, semi); bold = f(R.font.manrope_bold, bold); extra = f(R.font.manrope_extrabold, extra)
+    }
+}
 
 /** Płynna zmiana koloru tła (GradientDrawable). */
 fun View.animBg(to: Int, ms: Long = 180) {
@@ -51,19 +62,9 @@ fun View.animBg(to: Int, ms: Long = 180) {
     ValueAnimator.ofArgb(from, to).setDuration(ms).apply { addUpdateListener { g.setColor(it.animatedValue as Int) }; start() }
 }
 
-private fun View.pressScale(p: Boolean) {
+fun View.pressScale(p: Boolean) {
     animate().scaleX(if (p) 0.88f else 1f).scaleY(if (p) 0.88f else 1f)
         .setDuration(if (p) 90 else 160).setInterpolator(if (p) null else OvershootInterpolator(3f)).start()
-}
-
-/** Okrągły przycisk z ikoną, który przy dotknięciu lekko się wciska. */
-class RoundButton(ctx: Context) : AppCompatImageButton(ctx) {
-    init {
-        scaleType = android.widget.ImageView.ScaleType.CENTER
-        background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(TILE) }
-        setTag(R.id.bg_color, TILE)
-    }
-    override fun setPressed(pressed: Boolean) { if (pressed != isPressed) pressScale(pressed); super.setPressed(pressed) }
 }
 
 /** Tekst-przycisk z tym samym wciśnięciem. */
@@ -71,327 +72,433 @@ class PressText(ctx: Context) : AppCompatTextView(ctx) {
     override fun setPressed(pressed: Boolean) { if (pressed != isPressed) pressScale(pressed); super.setPressed(pressed) }
 }
 
+private fun mix(a: Int, b: Int, k: Float): Int {
+    fun ch(s: Int) = (((a ushr s) and 255) * (1 - k) + ((b ushr s) and 255) * k).roundToInt().coerceIn(0, 255)
+    return (ch(24) shl 24) or (ch(16) shl 16) or (ch(8) shl 8) or ch(0)
+}
+
+private fun Drawable.at(cx: Float, cy: Float, half: Float, color: Int, c: Canvas) {
+    setTint(color); setBounds((cx - half).toInt(), (cy - half).toInt(), (cx + half).toInt(), (cy + half).toInt()); draw(c)
+}
+
+private fun Paint.mid(y: Float) = y - (descent() + ascent()) / 2
+
 /**
- * Pokrętło zoomu: połowa koła, której środek leży za krawędzią obrazu (dół w pionie, prawa / lewa w poziomie).
- * Podziałka obraca się za palcem (skala logarytmiczna), przyciski ×0.6 / ×1 / ×3 / ×10 stoją w miejscu.
- * Napisy są obrócone tak, jak w ustawieniu pionowym – pokrętło nie zmienia ułożenia razem z telefonem.
+ * Zoom: taśma z podziałką pod stałym wskaźnikiem i przyciski ×0.6 / ×1 / ×3 / ×10.
+ * Taśma jedzie za palcem; po szybkim ruchu leci jeszcze chwilę, po wolnym staje od razu.
+ * W poziomie widok jest obrócony razem z rzędem przycisków; [mirror] odwraca skalę tak, żeby ruch w dół zawsze przybliżał.
  */
-class HalfWheel(ctx: Context) : View(ctx) {
+class ZoomTape(ctx: Context) : View(ctx) {
     var minZ = 1f; private set
     var maxZ = 1f; private set
     var zoom = 1f; private set
+    private var shown = 1f                      // wartość rysowana (dogania zoom po dotknięciu przycisku)
     var onZoom: ((Float) -> Unit)? = null
-    /** 0 = dolna krawędź, 1 = prawa (napisy −90°), 2 = lewa (napisy +90°). */
-    var edge = 0
+    var mirror = false
         set(v) { field = v; invalidate() }
 
     private val d = resources.displayMetrics.density
-    private val K = 0.75f   // radiany na jednostkę ln(zoomu)
-    private val tickP = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFFFFFFF.toInt(); strokeWidth = 1.6f * d; strokeCap = Paint.Cap.ROUND }
-    private val majorP = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFFFFFFF.toInt(); strokeWidth = 2.6f * d; strokeCap = Paint.Cap.ROUND }
-    private val shadeP = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x66000000; strokeWidth = 4.5f * d; strokeCap = Paint.Cap.ROUND }
-    private val chipP = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val chipT = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 12f * d; textAlign = Paint.Align.CENTER; typeface = Typeface.DEFAULT_BOLD }
-    private val valP = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ACCENT }
-    private val valT = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = INK; textSize = 14f * d; textAlign = Paint.Align.CENTER; typeface = Typeface.DEFAULT_BOLD }
-    private val tri = Path()
+    private val k = 440f * d                    // px na jednostkę ln(zoomu)
+    private val tick = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = TXT; strokeCap = Paint.Cap.ROUND; setShadowLayer(3f * d, 0f, d, 0xB0000810.toInt()) }
+    private val num = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = TXT; textSize = 12f * d; textAlign = Paint.Align.CENTER; typeface = Fonts.bold; setShadowLayer(3f * d, 0f, d, 0xB0000810.toInt()) }
+    private val big = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = TXT; textSize = 19f * d; textAlign = Paint.Align.CENTER; typeface = Fonts.extra; setShadowLayer(4f * d, 0f, d, 0xC0000810.toInt()) }
+    private val chip = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val chipT = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 16f * d; textAlign = Paint.Align.CENTER; typeface = Fonts.extra }
     private val rect = RectF()
     private var ticks: List<Pair<Float, Boolean>> = emptyList()
-    private val presetVals = listOf(0.6f, 1f, 3f, 10f)
-    private val presetAng = floatArrayOf(-0.62f, -0.24f, 0.24f, 0.62f)
     private var presets: List<Float> = emptyList()
+    private val chipK = HashMap<Float, Float>() // 0…1 – podświetlenie przycisków
+    private var lastOwn = 0L                    // chwila ostatniej zmiany stąd – aparat odpowiada z opóźnieniem
 
     fun setRange(min: Float, max: Float) {
         minZ = min; maxZ = maxOf(min, max)
-        zoom = zoom.coerceIn(minZ, maxZ)
-        ticks = buildTicks()
-        presets = presetVals.filter { it >= minZ - 0.05f && it <= maxZ + 0.01f }.map { it.coerceAtLeast(minZ) }.distinct()
+        zoom = zoom.coerceIn(minZ, maxZ); shown = zoom
+        val out = ArrayList<Pair<Float, Boolean>>()
+        val majors = listOf(0.6f, 1f, 1.5f, 2f, 2.5f, 3f, 4f, 5f, 6f, 8f, 10f, 15f, 20f, 30f, 50f)
+        var v = Math.ceil(minZ * 10.0 - 0.01).toFloat() / 10f
+        while (v <= maxZ + 1e-3f) {
+            out.add(v to majors.any { abs(it - v) < 1e-3f })
+            v += when { v < 2.99f -> 0.1f; v < 5.99f -> 0.2f; v < 11.99f -> 0.5f; v < 29.9f -> 1f; else -> 5f }
+            v = (v * 100).roundToInt() / 100f
+        }
+        ticks = out
+        presets = listOf(0.6f, 1f, 3f, 10f).filter { it >= minZ - 0.05f && it <= maxZ + 0.01f }.map { it.coerceAtLeast(minZ) }.distinct()
         invalidate()
     }
 
-    fun setZoomValue(z: Float) { zoom = z.coerceIn(minZ, maxZ); invalidate() }
+    private val busy get() = dragging || flying || settle?.isRunning == true || System.currentTimeMillis() - lastOwn < 500
 
-    private fun buildTicks(): List<Pair<Float, Boolean>> {
-        val majors = listOf(0.5f, 0.6f, 1f, 2f, 3f, 5f, 10f, 20f, 30f, 50f, 100f)
-        val out = ArrayList<Pair<Float, Boolean>>()
-        var v = (minZ * 10).roundToInt() / 10f
-        while (v <= maxZ + 1e-3f) {
-            out.add(v to majors.any { abs(it - v) < 1e-3f })
-            v += when { v < 2f -> 0.1f; v < 5f -> 0.25f; v < 10f -> 0.5f; v < 30f -> 1f; else -> 5f }
-            v = (v * 100).roundToInt() / 100f
+    /** Wartość z aparatu (np. po zmianie trybu) – pomijana, gdy użytkownik właśnie kręci zoomem. */
+    fun sync(z: Float) { if (busy) return; zoom = z.coerceIn(minZ, maxZ); shown = zoom; invalidate() }
+
+    /** Zmiana z zewnątrz (szczypanie). */
+    fun setZoomValue(z: Float) { stopAll(); zoom = z.coerceIn(minZ, maxZ); shown = zoom; lastOwn = System.currentTimeMillis(); invalidate() }
+
+    /** Skok do wartości z płynnym przejazdem taśmy. */
+    fun jump(z: Float) {
+        stopAll()
+        val from = shown; zoom = z.coerceIn(minZ, maxZ); lastOwn = System.currentTimeMillis()
+        onZoom?.invoke(zoom)
+        settle = ValueAnimator.ofFloat(ln(from), ln(zoom)).setDuration(340).apply {
+            interpolator = DecelerateInterpolator(1.8f)
+            addUpdateListener { shown = exp(it.animatedValue as Float); invalidate() }; start()
         }
-        return out
     }
 
-    // geometria: środek C za krawędzią, n – w stronę obrazu, t – „w prawo” układu pionowego
-    private val short get() = minOf(width, height).toFloat()
-    private val rad get() = 0.44f * short
-    private val cX get() = when (edge) { 1 -> width + 0.53f * rad; 2 -> -0.53f * rad; else -> width / 2f }
-    private val cY get() = when (edge) { 1, 2 -> height / 2f; else -> height + 0.53f * rad }
-    private val nX get() = when (edge) { 1 -> -1f; 2 -> 1f; else -> 0f }
-    private val nY get() = when (edge) { 1, 2 -> 0f; else -> -1f }
-    private val tX get() = when (edge) { 1, 2 -> 0f; else -> 1f }
-    private val tY get() = when (edge) { 1 -> -1f; 2 -> 1f; else -> 0f }
-    private val textRot get() = when (edge) { 1 -> -90f; 2 -> 90f; else -> 0f }
-    private fun px(phi: Float, r: Float) = cX + r * (cos(phi) * nX + sin(phi) * tX)
-    private fun py(phi: Float, r: Float) = cY + r * (cos(phi) * nY + sin(phi) * tY)
-    private fun phiOf(x: Float, y: Float): Float { val dx = x - cX; val dy = y - cY; return atan2(dx * tX + dy * tY, dx * nX + dy * nY) }
-
-    private fun chipRect(i: Int, out: RectF) {
-        val a = presetAng[i]; val r = rad - 34f * d
-        val x = px(a, r); val y = py(a, r)
-        val w = 42f * d; val h = 26f * d
-        if (edge == 0) out.set(x - w / 2, y - h / 2, x + w / 2, y + h / 2) else out.set(x - h / 2, y - w / 2, x + h / 2, y + w / 2)
-    }
-
-    private var dragging = false
-    private var lastPhi = 0f
-    private var downChip = -1
-    private var lastMajor = -1f
+    private var settle: ValueAnimator? = null
+    private fun stopAll() { flying = false; settle?.cancel(); settle = null }
 
     private var lastFeel = 0L
-    /**
-     * Wibracja przy zmianie zoomu (pokrętło i szczypanie): lekkie tyknięcie co ok. 6 % zmiany
-     * (0,1× przy ×1,5), mocniejsze przy przejściu przez ×0.6, ×1, ×3 i ×10 oraz na końcu zakresu.
-     */
+    /** Wibracja: lekkie tyknięcie co kreskę podziałki, mocniejsze przy ×1, ×3, ×10 i na końcach zakresu. */
     fun feel(old: Float, new: Float) {
         if (old == new) return
         val lo = minOf(old, new); val hi = maxOf(old, new)
-        if (presets.any { it in minZ..maxZ && it > lo && it <= hi } || (new <= minZ && old > minZ) || (new >= maxZ && old < maxZ)) { Haptic.on(); lastFeel = System.currentTimeMillis(); return }
-        val step = ln(1.06f)
-        if (floor(ln(old) / step) != floor(ln(new) / step)) {
+        if (presets.any { it > lo && it <= hi } || (new <= minZ && old > minZ) || (new >= maxZ && old < maxZ)) { Haptic.on(); lastFeel = System.currentTimeMillis(); return }
+        val st = when { hi < 3f -> 0.1f; hi < 6f -> 0.2f; hi < 12f -> 0.5f; else -> 1f }
+        if (floor(old / st + 1e-3f) != floor(new / st + 1e-3f)) {
             val now = System.currentTimeMillis()
-            if (now - lastFeel >= 30) { Haptic.tick(); lastFeel = now }
+            if (now - lastFeel >= 35) { Haptic.tick(); lastFeel = now }
         }
     }
+
+    private fun nudge(dx: Float): Boolean {
+        val nz = (zoom * exp((if (mirror) dx else -dx) / k)).coerceIn(minZ, maxZ)
+        if (nz == zoom) return false
+        feel(zoom, nz); zoom = nz; shown = nz; lastOwn = System.currentTimeMillis()
+        onZoom?.invoke(nz); invalidate()
+        return true
+    }
+
+    // ---- bezwładność ----
+    private var flying = false
+    private var v = 0f; private var tPrev = 0L
+    private val fly = object : Runnable {
+        override fun run() {
+            if (!flying) return
+            val now = System.nanoTime(); val dt = ((now - tPrev) / 1e6f).coerceIn(1f, 40f); tPrev = now
+            val moved = nudge(v * dt)
+            v *= exp(-dt / 130f)
+            if (!moved || abs(v) < 0.04f * d) { flying = false; return }
+            postOnAnimation(this)
+        }
+    }
+    private fun fling(pxPerMs: Float) {
+        if (abs(pxPerMs) < 0.6f * d) return
+        v = pxPerMs.coerceIn(-3f * d, 3f * d); flying = true; tPrev = System.nanoTime(); postOnAnimation(fly)
+    }
+
+    private val chipY get() = 101f * d
+    private fun chipX(i: Int): Float { val o = (i - (presets.size - 1) / 2f) * minOf(82f * d, width / (presets.size + 0.3f)); return width / 2f + if (mirror) -o else o }
+
+    private var dragging = false
+    private var lastX = 0f; private var down = -1
+    private var vt: VelocityTracker? = null
 
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(e: MotionEvent): Boolean {
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
-                downChip = -1
-                for (i in presets.indices) { chipRect(i, rect); rect.inset(-6 * d, -6 * d); if (rect.contains(e.x, e.y)) { downChip = i; return true } }
-                val dist = hypot(e.x - cX, e.y - cY)
-                if (dist < rad - 58f * d || dist > rad + 40f * d) return false
-                dragging = true; lastPhi = phiOf(e.x, e.y)
+                stopAll(); down = -1
+                if (e.y > 82 * d) {
+                    down = presets.indices.minByOrNull { abs(chipX(it) - e.x) }?.takeIf { abs(chipX(it) - e.x) < 42 * d } ?: -1
+                    return down >= 0
+                }
                 parent?.requestDisallowInterceptTouchEvent(true)
+                dragging = true; lastX = e.x
+                vt = VelocityTracker.obtain().apply { addMovement(e) }
                 return true
             }
             MotionEvent.ACTION_MOVE -> {
-                if (!dragging) return downChip >= 0
-                val p = phiOf(e.x, e.y); val dp = p - lastPhi; lastPhi = p
-                val nz = exp(ln(zoom) - dp / K).coerceIn(minZ, maxZ)
-                if (nz != zoom) {
-                    feel(zoom, nz)
-                    zoom = nz
-                    onZoom?.invoke(nz); invalidate()
-                }
+                if (!dragging) return true
+                vt?.addMovement(e); nudge(e.x - lastX); lastX = e.x
                 return true
             }
-            MotionEvent.ACTION_UP -> {
-                if (downChip >= 0) {
-                    chipRect(downChip, rect); rect.inset(-10 * d, -10 * d)
-                    if (rect.contains(e.x, e.y)) { zoom = presets[downChip].coerceIn(minZ, maxZ); Haptic.on(); onZoom?.invoke(zoom); invalidate() }
-                }
-                dragging = false; downChip = -1; return true
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                val up = e.actionMasked == MotionEvent.ACTION_UP
+                if (dragging) {
+                    dragging = false
+                    vt?.let { it.addMovement(e); it.computeCurrentVelocity(1); if (up) fling(it.xVelocity); it.recycle() }; vt = null
+                } else if (down >= 0 && up && abs(chipX(down) - e.x) < 50 * d) { Haptic.on(); performClick(); jump(presets[down]) }
+                down = -1
+                return true
             }
-            MotionEvent.ACTION_CANCEL -> { dragging = false; downChip = -1; return true }
         }
         return super.onTouchEvent(e)
     }
+    override fun performClick(): Boolean { super.performClick(); return true }
+    override fun onDetachedFromWindow() { stopAll(); super.onDetachedFromWindow() }
 
-    private fun textAt(c: Canvas, s: String, x: Float, y: Float, p: Paint) {
-        c.save(); c.rotate(textRot, x, y); c.drawText(s, x, y - (p.descent() + p.ascent()) / 2, p); c.restore()
-    }
+    private fun fmt(z: Float) = if (z == z.roundToInt().toFloat()) "${z.roundToInt()}" else String.format(Locale.US, "%.1f", z)
 
     override fun onDraw(c: Canvas) {
         if (width == 0 || maxZ <= minZ) return
-        val r = rad; val lz = ln(zoom)
-        for ((v, major) in ticks) {
-            val phi = (ln(v) - lz) * K
-            if (abs(phi) > 1.15f) continue
-            val x1 = px(phi, r); val y1 = py(phi, r)
-            if (x1 < 0 || y1 < 0 || x1 > width || y1 > height) continue
-            val len = if (major) 13f * d else 7f * d
-            val x2 = px(phi, r - len); val y2 = py(phi, r - len)
-            val a = (1f - abs(phi) / 1.15f).coerceIn(0.25f, 1f)
-            shadeP.alpha = (100 * a).toInt(); c.drawLine(x1, y1, x2, y2, shadeP)
-            val p = if (major) majorP else tickP
-            p.alpha = (255 * a).toInt(); c.drawLine(x1, y1, x2, y2, p)
+        val mid = width / 2f; val lz = ln(shown); val dir = if (mirror) -1f else 1f
+        c.drawText(String.format(Locale.US, "%.1f×", shown), mid, big.mid(12f * d), big)
+        val y0 = 30f * d
+        for ((t, major) in ticks) {
+            val x = mid + dir * k * (ln(t) - lz)
+            if (x < 0 || x > width) continue
+            val edge = (minOf(x, width - x) / (width * 0.10f)).coerceIn(0.25f, 1f)
+            tick.alpha = ((if (major) 255 else 165) * edge).toInt(); tick.strokeWidth = (if (major) 2.2f else 1.5f) * d
+            c.drawLine(x, y0, x, y0 + (if (major) 20f else 11f) * d, tick)
+            if (major && abs(x - mid) > 1) { num.alpha = (235 * edge).toInt(); c.drawText(fmt(t), x, num.mid(66f * d), num) }
         }
-        // wskaźnik i aktualna wartość (nad łukiem)
-        val ax = px(0f, r + 4 * d); val ay = py(0f, r + 4 * d)
-        val bx = px(0f, r + 14 * d); val by = py(0f, r + 14 * d)
-        val ox = tX * 6 * d; val oy = tY * 6 * d
-        tri.reset(); tri.moveTo(ax, ay); tri.lineTo(bx + ox, by + oy); tri.lineTo(bx - ox, by - oy); tri.close()
-        c.drawPath(tri, valP)
-        val vx = px(0f, r + 32 * d); val vy = py(0f, r + 32 * d)
-        val txt = if (zoom < 1f) String.format(Locale.US, "%.1f×", zoom).removePrefix("0") else String.format(Locale.US, "%.1f×", zoom)
-        val w = valT.measureText(txt) + 18 * d; val h = 24f * d
-        c.save(); c.rotate(textRot, vx, vy)
-        rect.set(vx - w / 2, vy - h / 2, vx + w / 2, vy + h / 2); c.drawRoundRect(rect, h / 2, h / 2, valP)
-        c.drawText(txt, vx, vy - (valT.descent() + valT.ascent()) / 2, valT)
-        c.restore()
-        // przyciski stałych przybliżeń
+        chip.color = ACCENT
+        rect.set(mid - 2 * d, y0 - 3 * d, mid + 2 * d, y0 + 30 * d); c.drawRoundRect(rect, 2 * d, 2 * d, chip)
+        var moving = false
         for (i in presets.indices) {
-            val v = presets[i]
-            chipRect(i, rect)
-            val on = abs(v - zoom) < 0.03f * v
-            chipP.color = if (on) ACCENT else 0x8C000000.toInt()
-            c.drawRoundRect(rect, 13 * d, 13 * d, chipP)
-            chipT.color = if (on) INK else 0xFFFFFFFF.toInt()
-            textAt(c, if (v < 1f) String.format(Locale.US, "×%.1f", v) else "×${v.roundToInt()}", rect.centerX(), rect.centerY(), chipT)
+            val p = presets[i]; val on = abs(p - zoom) < 0.03f * p
+            val cur = chipK[p] ?: 0f; val target = if (on) 1f else 0f
+            val nk = if (abs(target - cur) < 0.02f) target else cur + (target - cur) * 0.28f
+            chipK[p] = nk; if (nk != target) moving = true
+            val x = chipX(i); val w = 33f * d; val h = 20f * d
+            if (nk > 0f) { chip.color = ACCENT; chip.alpha = (255 * nk).toInt(); rect.set(x - w, chipY - h, x + w, chipY + h); c.drawRoundRect(rect, h, h, chip); chip.alpha = 255 }
+            chipT.color = mix(TXT, INK, nk)
+            if (nk < 0.5f) chipT.setShadowLayer(3f * d, 0f, d, 0xB0000810.toInt()) else chipT.clearShadowLayer()
+            c.drawText("×${fmt(p)}", x, chipT.mid(chipY), chipT)
         }
+        if (moving) postInvalidateOnAnimation()
     }
 }
 
-/**
- * Pasek trybów przy krawędzi ekranu: NAGRYWANIE, STABILIZACJA, NOTATKA, GALERIA, USTAWIENIA.
- * Napisy stoją jak w ustawieniu pionowym (poziomo obrócone o ±90°). Dotknięcie nazwy wybiera tryb.
- */
-class ModeStrip(ctx: Context) : View(ctx) {
-    val labels = listOf("NAGRYWANIE", "STABILIZACJA", "NOTATKA", "GALERIA", "USTAWIENIA")
-    /** 0 = poziomo, 1 = pionowo od dołu do góry (napisy −90°), 2 = pionowo od góry do dołu (napisy +90°). */
-    var axis = 0
-        set(v) { field = v; invalidate() }
-    var selected = 0
-        set(v) {
-            if (v == field) return
-            val from = field; field = v
-            anim?.cancel()
-            anim = ValueAnimator.ofFloat(from.toFloat(), v.toFloat()).setDuration(220).apply { addUpdateListener { pos = it.animatedValue as Float; invalidate() }; start() }
-        }
-    var onSelect: ((Int) -> Unit)? = null
-    private var pos = 0f
-    private var anim: ValueAnimator? = null
+/** Przycisk funkcyjny: ikona i nazwa, tło tylko gdy włączony. [turn] obraca zawartość, żeby w poziomie stała prosto. */
+class TileButton(ctx: Context, icon: Int, label: String) : View(ctx) {
     private val d = resources.displayMetrics.density
-    private val tp = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 11f * d; typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD); letterSpacing = 0.04f; textAlign = Paint.Align.CENTER }
-    private val centers = FloatArray(5)
+    private val bg = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val tp = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 10.5f * d; textAlign = Paint.Align.CENTER; typeface = Fonts.bold }
+    private val rect = RectF()
+    private var dr: Drawable? = null
+    private var k = 0f
+    private var anim: ValueAnimator? = null
+    var turn = 0f
+    var icon = 0
+        set(v) { if (field == v) return; field = v; dr = ContextCompat.getDrawable(context, v)?.mutate(); invalidate() }
+    var label = label
+        set(v) { if (field == v) return; field = v; invalidate() }
+    var active = false
+        set(v) {
+            if (field == v) return
+            field = v; anim?.cancel()
+            anim = ValueAnimator.ofFloat(k, if (v) 1f else 0f).setDuration(200).apply { addUpdateListener { k = it.animatedValue as Float; invalidate() }; start() }
+        }
+    /** Chwilowo niedostępny (np. stabilizacja w trakcie nagrania). */
+    var dim = false
+        set(v) { if (field == v) return; field = v; animate().alpha(if (v) 0.45f else 1f).setDuration(180).start() }
 
-    private fun layoutCenters() {
-        val len = (if (axis == 0) width else height).toFloat()
-        val widths = labels.map { tp.measureText(it) }
-        val gap = ((len - widths.sum()) / (labels.size + 1)).coerceAtLeast(8f * d)
-        val total = widths.sum() + gap * (labels.size - 1)
-        var s = (len - total) / 2
-        for (i in labels.indices) { centers[i] = s + widths[i] / 2; s += widths[i] + gap }
-        if (axis == 1) for (i in labels.indices) centers[i] = len - centers[i]   // od dołu
-    }
+    init { this.icon = icon; isClickable = true }
+    override fun setPressed(pressed: Boolean) { if (pressed != isPressed) pressScale(pressed); super.setPressed(pressed) }
 
     override fun onDraw(c: Canvas) {
-        layoutCenters()
-        for (i in labels.indices) {
-            val k = (1f - abs(i - pos)).coerceIn(0f, 1f)
-            tp.color = blend(MUT, ACCENT, k)
-            val x = if (axis == 0) centers[i] else width / 2f
-            val y = if (axis == 0) height / 2f else centers[i]
-            c.save(); if (axis != 0) c.rotate(if (axis == 1) -90f else 90f, x, y)
-            c.drawText(labels[i], x, y - (tp.descent() + tp.ascent()) / 2, tp)
-            c.restore()
-        }
-    }
-
-    private fun blend(a: Int, b: Int, k: Float): Int {
-        fun ch(s: Int) = (((a shr s) and 255) * (1 - k) + ((b shr s) and 255) * k).toInt()
-        return (0xFF shl 24) or (ch(16) shl 16) or (ch(8) shl 8) or ch(0)
-    }
-
-    @SuppressLint("ClickableViewAccessibility")
-    override fun onTouchEvent(e: MotionEvent): Boolean {
-        if (e.actionMasked == MotionEvent.ACTION_DOWN) return true
-        if (e.actionMasked == MotionEvent.ACTION_UP) {
-            layoutCenters()
-            val p = if (axis == 0) e.x else e.y
-            val i = centers.indices.minByOrNull { abs(centers[it] - p) } ?: return true
-            onSelect?.invoke(i)
-        }
-        return true
+        val cx = width / 2f; val cy = height / 2f; val h = 29f * d
+        if (k > 0f) { bg.color = ACCENT; bg.alpha = (255 * k).toInt(); rect.set(cx - minOf(30f * d, cx), cy - h, cx + minOf(30f * d, cx), cy + h); c.drawRoundRect(rect, 20 * d, 20 * d, bg) }
+        val col = mix(TXT, INK, k)
+        c.save(); c.rotate(turn, cx, cy)
+        dr?.at(cx, cy - 8 * d, 11 * d, col, c)
+        tp.color = col
+        if (k < 0.5f) tp.setShadowLayer(3f * d, 0f, d, 0xB0000810.toInt()) else tp.clearShadowLayer()
+        c.drawText(label, cx, cy + 19 * d, tp)
+        c.restore()
     }
 }
 
 /**
- * Główny przycisk – zmienia wygląd i działanie z trybem:
- * nagrywanie (czerwone koło / kwadrat), stabilizacja (szałwiowy, gdy włączona), notatka, galeria, ustawienia.
+ * Spust w kształcie pigułki. Tryby: 0 nagrywanie (czas w środku), 1 źródło dźwięku, 2 szum, 3 galeria, 4 ustawienia.
+ * W trybach 1–4 czas trwającego filmu widać na małej plakietce nad spustem.
  */
-class ShutterButton(ctx: Context) : View(ctx) {
+class ShutterPill(ctx: Context) : View(ctx) {
     private val d = resources.displayMetrics.density
-    private val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = TXT; style = Paint.Style.STROKE; strokeWidth = 4f * d }
-    private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ROSE }
-    private var p = 0f
-    private var anim: ValueAnimator? = null
-    private var swap = 1f
-    private var swapAnim: ValueAnimator? = null
-    private val icons = HashMap<Int, Drawable?>()
-
-    var recording = false
-        set(v) {
-            if (field == v) return
-            field = v
-            anim?.cancel()
-            anim = ValueAnimator.ofFloat(p, if (v) 1f else 0f).setDuration(240).apply { addUpdateListener { p = it.animatedValue as Float; invalidate() }; start() }
-            pulseAnim?.cancel(); pulse = 0f
-            if (v) pulseAnim = ValueAnimator.ofFloat(0f, 1f).setDuration(1100).apply {
-                repeatCount = ValueAnimator.INFINITE; repeatMode = ValueAnimator.REVERSE
-                addUpdateListener { pulse = it.animatedValue as Float; invalidate() }; start()
-            }
-            invalidate()
-        }
-    private var pulse = 0f
-    private var pulseAnim: ValueAnimator? = null
-    override fun onDetachedFromWindow() { pulseAnim?.cancel(); super.onDetachedFromWindow() }
-    /** 0 nagrywanie, 1 stabilizacja, 2 notatka, 3 galeria, 4 ustawienia. */
-    var mode = 0
-        set(v) {
-            if (field == v) return
-            field = v
-            swapAnim?.cancel()
-            swapAnim = ValueAnimator.ofFloat(0.6f, 1f).setDuration(220).apply { interpolator = OvershootInterpolator(2f); addUpdateListener { swap = it.animatedValue as Float; invalidate() }; start() }
-        }
-    /** Stabilizacja włączona / notatka nagrywana. */
-    var active = false
+    private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    private val time = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 20f * d; typeface = Fonts.extra; textAlign = Paint.Align.CENTER; fontFeatureSettings = "tnum" }
+    private val lab = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 11f * d; typeface = Fonts.bold; textAlign = Paint.Align.CENTER }
+    private val rect = RectF()
+    private var dr: Drawable? = null
+    private var pop = 1f; private var popA: ValueAnimator? = null
+    private var on = 0f; private var onA: ValueAnimator? = null
+    private var pulse = 0f; private var pulseA: ValueAnimator? = null
+    var turn = 0f
+    var recText = ""
         set(v) { if (field != v) { field = v; invalidate() } }
+    var label = ""
+        set(v) { if (field != v) { field = v; invalidate() } }
+    var icon = 0
+        set(v) { if (field == v) return; field = v; dr = if (v == 0) null else ContextCompat.getDrawable(context, v)?.mutate(); popIn() }
+    var mode = 0
+        set(v) { if (field == v) return; field = v; popIn(); state() }
+    var recording = false
+        set(v) { if (field == v) return; field = v; popIn(); state() }
+    /** Szum włączony. */
+    var active = false
+        set(v) { if (field == v) return; field = v; state() }
 
-    private fun icon(res: Int): Drawable? = icons.getOrPut(res) { ContextCompat.getDrawable(context, res)?.mutate() }
-
-    override fun setPressed(pressed: Boolean) {
-        if (pressed != isPressed) animate().scaleX(if (pressed) 0.9f else 1f).scaleY(if (pressed) 0.9f else 1f).setDuration(if (pressed) 90 else 180)
-            .setInterpolator(if (pressed) null else OvershootInterpolator(3f)).start()
-        super.setPressed(pressed)
+    init { isClickable = true }
+    private fun popIn() { popA?.cancel(); popA = ValueAnimator.ofFloat(0.6f, 1f).setDuration(260).apply { interpolator = OvershootInterpolator(2f); addUpdateListener { pop = it.animatedValue as Float; invalidate() }; start() } }
+    private fun state() {
+        val full = (mode == 0 && recording) || (mode == 2 && active)
+        onA?.cancel(); onA = ValueAnimator.ofFloat(on, if (full) 1f else 0f).setDuration(220).apply { addUpdateListener { on = it.animatedValue as Float; invalidate() }; start() }
+        val beat = mode == 0 && recording && isAttachedToWindow
+        if (beat && pulseA == null) pulseA = ValueAnimator.ofFloat(0f, 1f).setDuration(650).apply {
+            repeatCount = ValueAnimator.INFINITE; repeatMode = ValueAnimator.REVERSE; addUpdateListener { pulse = it.animatedValue as Float; invalidate() }; start()
+        } else if (!beat) { pulseA?.cancel(); pulseA = null; pulse = 0f; invalidate() }
     }
+    override fun onAttachedToWindow() { super.onAttachedToWindow(); state() }
+    override fun onDetachedFromWindow() { pulseA?.cancel(); pulseA = null; super.onDetachedFromWindow() }
+    override fun setPressed(pressed: Boolean) { if (pressed != isPressed) pressScale(pressed); super.setPressed(pressed) }
 
     override fun onDraw(c: Canvas) {
         val cx = width / 2f; val cy = height / 2f
-        val r = minOf(width, height) / 2f - 3f * d
-        val inner = (r - 7f * d) * swap
-        if (mode == 0 || mode == 1) {
-            // nagrywanie (z stabilizacją w trybie 1): czerwone koło → kwadrat stop, pulsujący czerwony pierścień
-            if (recording) {
-                ring.color = ROSE; ring.alpha = (255 * (0.45f + 0.55f * pulse)).toInt(); ring.strokeWidth = (3f + 3f * pulse) * d
-            } else { ring.color = if (mode == 1) ACCENT else TXT; ring.strokeWidth = 4f * d }
-            c.drawCircle(cx, cy, r, ring)
-            ring.alpha = 255; ring.strokeWidth = 4f * d
-            fill.color = ROSE
-            val half = inner * (1f - 0.45f * p)
-            val corner = half * (1f - 0.75f * p)
-            c.drawRoundRect(RectF(cx - half, cy - half, cx + half, cy + half), corner, corner, fill)
-            if (mode == 1) {
-                val ic = icon(R.drawable.ic_stab) ?: return
-                ic.setTint(0xFFFFFFFF.toInt())
-                val s = (13f * d * swap * (1f - 0.3f * p)).toInt()
-                ic.setBounds((cx - s).toInt(), (cy - s).toInt(), (cx + s).toInt(), (cy + s).toInt())
-                ic.draw(c)
+        val hw = minOf(cx - 5 * d, 49 * d); val hh = 29 * d
+        if (pulse > 0f) { val g = 5 * d * pulse; fill.color = ACCENT; fill.alpha = (95 * pulse).toInt(); rect.set(cx - hw - g, cy - hh - g, cx + hw + g, cy + hh + g); c.drawRoundRect(rect, hh + g, hh + g, fill) }
+        rect.set(cx - hw, cy - hh, cx + hw, cy + hh)
+        fill.color = mix(0xC70E1A22.toInt(), ACCENT, on); c.drawRoundRect(rect, hh, hh, fill)
+        if (on < 1f) { line.color = TXT; line.alpha = (255 * (1 - on)).toInt(); line.strokeWidth = 3 * d; rect.inset(1.5f * d, 1.5f * d); c.drawRoundRect(rect, hh, hh, line) }
+        val col = mix(TXT, INK, on)
+        c.save(); c.rotate(turn, cx, cy)
+        lab.color = col
+        if (mode == 0 && recording) {
+            time.color = col; fill.color = col
+            val long = recText.length > 5
+            if (turn == 0f) {
+                time.textSize = (if (long) 16f else 20f) * d
+                val tw = time.measureText(recText); val sq = 7 * d * pop; val tot = 14 * d + 6 * d + tw; val x0 = cx - tot / 2
+                rect.set(x0 + 7 * d - sq, cy - 7 * d - sq, x0 + 7 * d + sq, cy - 7 * d + sq); c.drawRoundRect(rect, 4 * d, 4 * d, fill)
+                c.drawText(recText, x0 + 20 * d + tw / 2, time.mid(cy - 7 * d), time)
+                c.drawText("Zatrzymaj", cx, lab.mid(cy + 14 * d), lab)
+            } else {
+                time.textSize = (if (long) 13f else 18f) * d
+                val sq = 7 * d * pop
+                rect.set(cx - sq, cy - 24 * d - sq, cx + sq, cy - 24 * d + sq); c.drawRoundRect(rect, 4 * d, 4 * d, fill)
+                c.drawText(recText, cx, time.mid(cy), time)
+                lab.textSize = 10f * d; c.drawText("Zatrzymaj", cx, lab.mid(cy + 20 * d), lab); lab.textSize = 11f * d
             }
-            return
+        } else {
+            if (mode == 0) { fill.color = ACCENT; c.drawCircle(cx, cy - 7 * d, 12 * d * pop, fill) }
+            else dr?.at(cx, cy - 8 * d, 11.5f * d * pop, col, c)
+            c.drawText(label, cx, lab.mid(cy + 15 * d), lab)
         }
-        ring.color = TXT
-        c.drawCircle(cx, cy, r, ring)
-        fill.color = when (mode) { 2 -> if (active) ROSE else TILE; else -> TILE }
-        c.drawCircle(cx, cy, inner, fill)
-        val res = when (mode) { 1 -> R.drawable.ic_stab; 2 -> R.drawable.ic_note; 3 -> R.drawable.ic_gallery; else -> R.drawable.ic_settings }
-        val ic = icon(res) ?: return
-        ic.setTint(if (mode == 2 && active) INK else TXT)
-        val s = (15f * d * swap).toInt()
-        ic.setBounds((cx - s).toInt(), (cy - s).toInt(), (cx + s).toInt(), (cy + s).toInt())
-        ic.draw(c)
+        c.restore()
+        if (recording && mode != 0) {
+            c.save(); c.rotate(turn, cx, cy)
+            time.textSize = 13f * d; time.color = 0xFF1B0A0D.toInt()
+            val w = time.measureText(recText) / 2 + 9 * d; val by = cy - (if (turn == 0f) 29 else 46) * d
+            fill.color = TXT; rect.set(cx - w, by - 11 * d, cx + w, by + 11 * d); c.drawRoundRect(rect, 11 * d, 11 * d, fill)
+            c.drawText(recText, cx, time.mid(by), time); c.restore()
+        }
+    }
+}
+
+/** Lista trybów pokazywana tylko w trakcie przeciągania: nazwy i przesuwające się podświetlenie. */
+class ModeBar(ctx: Context) : View(ctx) {
+    val labels = listOf("Nagrywanie", "Źródło", "Szum", "Galeria", "Ustawienia")
+    var onSelect: ((Int) -> Unit)? = null
+    var selected = 0
+        set(v) {
+            if (v == field) return
+            val from = pos; field = v; anim?.cancel()
+            anim = ValueAnimator.ofFloat(from, v.toFloat()).setDuration(260).apply { interpolator = DecelerateInterpolator(1.6f); addUpdateListener { pos = it.animatedValue as Float; invalidate() }; start() }
+        }
+    private var pos = 0f
+    private var anim: ValueAnimator? = null
+    private val d = resources.displayMetrics.density
+    private val tp = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 13f * d; typeface = Fonts.extra; textAlign = Paint.Align.CENTER }
+    private val bg = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val rect = RectF()
+    private val x0 = FloatArray(6)
+
+    private fun lay() {
+        var pad = 24f * d; tp.textSize = 13f * d
+        var w = labels.map { tp.measureText(it) }
+        val room = width - 12 * d
+        if (w.sum() + pad * 5 > room) pad = ((room - w.sum()) / 5).coerceAtLeast(12 * d)
+        if (w.sum() + pad * 5 > room) { tp.textSize *= (room - pad * 5) / w.sum(); w = labels.map { tp.measureText(it) } }
+        x0[0] = (width - w.sum() - pad * 5) / 2
+        for (i in labels.indices) x0[i + 1] = x0[i] + w[i] + pad
+    }
+
+    override fun onDraw(c: Canvas) {
+        lay()
+        val i = floor(pos).toInt().coerceIn(0, 4); val j = (i + 1).coerceAtMost(4); val f = pos - i
+        val l = x0[i] * (1 - f) + x0[j] * f; val r = x0[i + 1] * (1 - f) + x0[j + 1] * f
+        val cy = height / 2f
+        bg.color = ACCENT; rect.set(l, cy - 18 * d, r, cy + 18 * d); c.drawRoundRect(rect, 18 * d, 18 * d, bg)
+        for (n in labels.indices) { tp.color = mix(TXT, INK, (1f - abs(n - pos)).coerceIn(0f, 1f)); c.drawText(labels[n], (x0[n] + x0[n + 1]) / 2, tp.mid(cy), tp) }
+    }
+
+    /** Dotknięcie nazwy (współrzędna w tym widoku). */
+    fun tap(x: Float) { lay(); val i = labels.indices.firstOrNull { x >= x0[it] && x < x0[it + 1] } ?: return; onSelect?.invoke(i) }
+}
+
+/** Pionowa skala głośności z + i −; podziałka po stronie krawędzi ekranu. */
+class VolumeScale(ctx: Context, private val right: Boolean) : View(ctx) {
+    private val d = resources.displayMetrics.density
+    private val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND; setShadowLayer(3f * d, 0f, d, 0xB0000810.toInt()) }
+    private val disc = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = GLASS }
+    private val tp = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = TXT; textSize = 16f * d; typeface = Fonts.extra; textAlign = if (right) Paint.Align.RIGHT else Paint.Align.LEFT; setShadowLayer(4f * d, 0f, d, 0xC0000810.toInt()) }
+    var onSet: ((Int) -> Unit)? = null
+    var onStep: ((Boolean) -> Unit)? = null
+    var pct = 0
+        set(v) {
+            if (field == v) return
+            field = v; anim?.cancel()
+            anim = ValueAnimator.ofFloat(shown, v.toFloat()).setDuration(140).apply { addUpdateListener { shown = it.animatedValue as Float; invalidate() }; start() }
+        }
+    private var shown = 0f
+    private var anim: ValueAnimator? = null
+    private var grab = 0                        // 1 = +, 2 = −, 3 = skala
+    private var last = -1
+    private val top get() = 58f * d
+    private val bot get() = height - 58f * d
+
+    @SuppressLint("ClickableViewAccessibility")
+    override fun onTouchEvent(e: MotionEvent): Boolean {
+        when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN -> { parent?.requestDisallowInterceptTouchEvent(true); grab = if (e.y < 50 * d) 1 else if (e.y > height - 50 * d) 2 else 3; last = -1; if (grab == 3) drag(e.y) }
+            MotionEvent.ACTION_MOVE -> if (grab == 3) drag(e.y)
+            MotionEvent.ACTION_UP -> { if (grab == 1 && e.y < 60 * d) onStep?.invoke(true) else if (grab == 2 && e.y > height - 60 * d) onStep?.invoke(false); performClick() }
+        }
+        return true
+    }
+    override fun performClick(): Boolean { super.performClick(); return true }
+    private fun drag(y: Float) {
+        val v = (((bot - y) / (bot - top)).coerceIn(0f, 1f) * 20).roundToInt() * 5
+        if (v != last) { if (last >= 0) { if (v % 25 == 0) Haptic.on() else Haptic.tick() }; last = v; onSet?.invoke(v) }
+    }
+
+    override fun onDraw(c: Canvas) {
+        val ex = if (right) width.toFloat() - 2 * d else 2 * d; val s = if (right) -1f else 1f
+        val bx = ex + s * 20 * d
+        for (n in 0..1) {
+            val y = if (n == 0) 22 * d else height - 22 * d
+            c.drawCircle(bx, y, 22 * d, disc)
+            p.color = TXT; p.strokeWidth = 2.4f * d
+            c.drawLine(bx - 7 * d, y, bx + 7 * d, y, p); if (n == 0) c.drawLine(bx, y - 7 * d, bx, y + 7 * d, p)
+        }
+        val yv = bot - (bot - top) * shown / 100f
+        for (i in 0..20) {
+            val y = top + (bot - top) * i / 20f; val m = i % 5 == 0
+            p.color = if (y >= yv - 1) ACCENT else TXT; p.alpha = if (m) 255 else 185; p.strokeWidth = (if (m) 2.2f else 1.5f) * d
+            c.drawLine(ex, y, ex + s * (if (m) 14 else 9) * d, y, p)
+        }
+        c.drawText("${shown.roundToInt()}%", ex + s * 22 * d, tp.mid(yv), tp)
+    }
+}
+
+/** Cieniowanie krawędzi obrazu pod napisami i przyciskami. [turn]: 0 pion, 1 przyciski po prawej, 2 po lewej. */
+class Shade(ctx: Context, private val turn: Int) : View(ctx) {
+    private val a = Paint(); private val b = Paint(); private val t = Paint()
+    override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
+        val near = intArrayOf(0xFF000000.toInt(), 0xCC000306.toInt(), 0x7A00050A, 0x00020A12); val np = floatArrayOf(0f, .05f, .14f, .27f)
+        val far = intArrayOf(0xFF000000.toInt(), 0xB8000407.toInt(), 0x6B03090D, 0x0003090D); val fp = floatArrayOf(0f, .07f, .18f, .32f)
+        val W = w.toFloat(); val H = h.toFloat()
+        when (turn) {
+            0 -> { a.shader = LinearGradient(0f, 0f, 0f, H, near, np, Shader.TileMode.CLAMP); b.shader = LinearGradient(0f, H, 0f, 0f, far, fp, Shader.TileMode.CLAMP) }
+            1 -> { a.shader = LinearGradient(0f, 0f, W, 0f, near, floatArrayOf(0f, .03f, .08f, .2f), Shader.TileMode.CLAMP); b.shader = LinearGradient(W, 0f, 0f, 0f, far, fp, Shader.TileMode.CLAMP) }
+            else -> { a.shader = LinearGradient(W, 0f, 0f, 0f, near, floatArrayOf(0f, .03f, .08f, .2f), Shader.TileMode.CLAMP); b.shader = LinearGradient(0f, 0f, W, 0f, far, fp, Shader.TileMode.CLAMP) }
+        }
+        t.shader = if (turn == 0) null else LinearGradient(0f, 0f, 0f, H * .27f, 0xA8020A12.toInt(), 0x00020A12, Shader.TileMode.CLAMP)
+    }
+    override fun onDraw(c: Canvas) {
+        val w = width.toFloat(); val h = height.toFloat()
+        c.drawRect(0f, 0f, w, h, a); c.drawRect(0f, 0f, w, h, b); if (turn != 0) c.drawRect(0f, 0f, w, h * .27f, t)
     }
 }
