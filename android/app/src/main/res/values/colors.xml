@@ -1,17 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- paleta z kolorów NCS (wersja ciemna): S 2020-G10Y szałwia, S 1050-R10B róż koralowy, S 2030-Y70R terakota, S 2005-Y20R ciepła szarość -->
-    <color name="bg">#1C1A18</color>
-    <color name="card">#2E2A27</color>
-    <color name="card2">#24211E</color>
-    <color name="tile">#3B3632</color>
-    <color name="line">#5A534D</color>
-    <color name="acc">#94AE97</color>
+    <!-- granatowa czerń; akcent domyślny malinowy (NCS S 1050-R10B), zmieniany w Ustawienia → Wygląd i dotyk -->
+    <color name="bg">#04090D</color>
+    <color name="card">#22313B</color>
+    <color name="card2">#122029</color>
+    <color name="tile">#22313B</color>
+    <color name="line">#42525D</color>
+    <color name="acc">#D4707C</color>
     <color name="red">#D4707C</color>
-    <color name="txt">#EDE8E1</color>
-    <color name="mut">#A39B91</color>
+    <color name="txt">#FFFFFF</color>
+    <color name="mut">#A9B6BE</color>
     <color name="warn">#C4907A</color>
     <color name="ok">#94AE97</color>
-    <color name="ink">#1C1A18</color>
+    <color name="ink">#1B0A0D</color>
     <color name="beige">#C9C2B8</color>
 </resources>

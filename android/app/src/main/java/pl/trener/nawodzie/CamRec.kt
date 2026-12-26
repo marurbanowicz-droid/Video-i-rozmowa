@@ -524,8 +524,8 @@ object CamRec {
                             val lmS = LastMinute.startUtc
                             val recEndUtc = GpsClock.nowUtc()
                             val recBegUtc = GpsClock.utcMs(recStartNs)
-                            // odliczanie dołączamy, gdy jego czas (minuta przed startem … 15 min po) zachodzi na nagranie
-                            val lmUse = lmS != 0L && lmS - 120_000L <= recEndUtc && lmS + LastMinute.HOLD_MS >= recBegUtc
+                            // odliczanie dołączamy, gdy jego czas (od 4 min przed startem) zachodzi na nagranie
+                            val lmUse = lmS != 0L && lmS - 240_000L <= recEndUtc && lmS + LastMinute.HOLD_MS >= recBegUtc
                             recTimes[base] = RecTime(lp, lc, recStartNs, videoDelayMs,
                                 if (lmUse) LastMinute.pressedUtc else 0L, if (lmUse) lmS else 0L,
                                 if (lmUse) LastMinute.syncs.toList() else emptyList(), Prefs.stabMode)

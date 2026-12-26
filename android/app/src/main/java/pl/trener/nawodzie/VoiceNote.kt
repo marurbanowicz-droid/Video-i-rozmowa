@@ -23,8 +23,8 @@ import java.util.Locale
 /**
  * Notatka głosowa: nagrywa dźwięk z tego samego mikrofonu, który obsługuje rozmowę i nagrywanie wideo
  * (więc działa równolegle z nimi), na czas notatki wstrzymuje wysyłanie głosu do zawodników,
- * zapisuje plik .m4a oraz obok niego .txt z transkrypcją.
- * Pliki trafiają do: Dokumenty / TrenerNaWodzie / Notatki.
+ * a po zakończeniu oddaje dźwięk do kolejki notatek ([NoteStore]).
+ * Pliki zapisywane w telefonie trafiają do: Dokumenty / TrenerNaWodzie / Notatki.
  */
 object VoiceNote {
     @Volatile var recording = false; private set
@@ -73,29 +73,21 @@ object VoiceNote {
         val app = ctx.applicationContext
         if (f == null || rr <= 0 || f.length() < rr * 2L * cc / 5) { f?.delete(); Notifier.toast("Notatka jest pusta – nie zapisano"); return }
         processing = true
-        Thread { try { process(app, f, rr, cc, takenMs) } catch (e: Throwable) { Notifier.toast("Notatka: błąd zapisu (${e.message})") } finally { processing = false; f.delete() } }.start()
+        val t = takenMs
+        Thread { try { process(app, f, rr, cc, t) } catch (e: Throwable) { Notifier.toast("Notatka: błąd zapisu (${e.message})") } finally { processing = false; f.delete() } }.start()
     }
 
-    private fun baseName(t: Long) = "Notatka_" + SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", Locale.US).format(Date(t))
-
-    private fun process(ctx: Context, pcm: File, rate: Int, ch: Int, t: Long) {
-        val name = baseName(t)
-        val tmp = File(ctx.cacheDir, "$name.m4a")
-        try {
-            encodeM4a(pcm, rate, ch, tmp)
-            val where = saveFile(ctx, "$name.m4a", "audio/mp4", tmp, audio = true)
-            if (where == null) { Notifier.toast("Nie udało się zapisać notatki"); return }
-            Notifier.toast("Notatka zapisana (Dokumenty/TrenerNaWodzie/Notatki)")
-            if (!Prefs.noteTranscribe) return
-            Notifier.toast("Rozpoznaję mowę…")
-            val res = Transcriber.run(ctx, pcm, rate, ch, tmp)
-            if (res.text.isNullOrBlank()) { Notifier.toast("Bez transkrypcji: " + (res.error ?: "nie rozpoznano mowy")); return }
-            val head = "Notatka głosowa – " + SimpleDateFormat("dd.MM.yyyy HH:mm", Locale.getDefault()).format(Date(t)) + "\n\n"
-            val txt = File(ctx.cacheDir, "$name.txt"); txt.writeText(head + res.text.trim() + "\n")
-            saveFile(ctx, "$name.txt", "text/plain", txt, audio = false)
-            txt.delete()
-            Notifier.toast("Transkrypcja zapisana: " + res.text.trim().take(90) + if (res.text.length > 90) "…" else "")
-        } finally { tmp.delete() }
+    /** Dźwięk trafia do kolejki notatek; co z nim zrobić, wybiera użytkownik (albo ustawienia domyślne). */
+    private fun process(ctx: Context, raw: File, rate: Int, ch: Int, t: Long) {
+        val s = Transcriber.to16k(raw, rate, ch)
+        val lvl = Transcriber.speechLevel(s)
+        if (lvl < -50) { Notifier.toast("Notatka jest pusta (cisza) – nie zapisano"); return }
+        val n = NoteStore.Note(t).apply { ms = s.size / 16L; quiet = lvl < -26 }
+        NoteStore.pcm(n).outputStream().use { o ->
+            val b = java.nio.ByteBuffer.allocate(s.size * 2).order(java.nio.ByteOrder.LITTLE_ENDIAN); b.asShortBuffer().put(s); o.write(b.array())
+        }
+        encodeM4a(raw, rate, ch, NoteStore.m4a(n))
+        NoteStore.add(n)
     }
 
     /** Zapisuje plik w „Dokumenty/TrenerNaWodzie/Notatki”; gdy system nie pozwala na dźwięk w Dokumentach – w Nagraniach. */

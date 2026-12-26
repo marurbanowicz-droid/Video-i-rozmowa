@@ -37,6 +37,7 @@ class MainActivity : AppCompatActivity() {
     private fun granted(p: String) = ContextCompat.checkSelfPermission(this, p) == PackageManager.PERMISSION_GRANTED
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        applyAccent()
         super.onCreate(savedInstanceState)
         Prefs.standbyPaused = false   // użytkownik otworzył aplikację – czuwanie może wrócić
         buildUi()

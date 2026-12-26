@@ -14,6 +14,7 @@ import androidx.preference.SwitchPreferenceCompat
 
 class SettingsActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
+        applyAccent()
         super.onCreate(savedInstanceState)
         if (savedInstanceState == null)
             supportFragmentManager.beginTransaction().replace(android.R.id.content, SettingsFragment()).commit()
@@ -24,6 +25,7 @@ class SettingsFragment : PreferenceFragmentCompat(), SharedPreferences.OnSharedP
     companion object {
         val SECTIONS = listOf(
             Triple("rec", "Nagrywanie i obraz", "Jakość, proporcje, stabilizacja, synchronizacja dźwięku"),
+            Triple("look", "Wygląd i dotyk", "Kolor akcentu, wibracje"),
             Triple("talk", "Rozmowa i przyciski", "Tryb rozmowy, przyciski głośności i słuchawek"),
             Triple("snd", "Dźwięk i notatki", "Mikrofon, głośność, redukcja szumów, notatki głosowe"),
             Triple("net", "Połączenie i powiadomienia", "Jakość rozmowy, zużycie danych, sygnały, czuwanie w tle"),
@@ -33,6 +35,13 @@ class SettingsFragment : PreferenceFragmentCompat(), SharedPreferences.OnSharedP
     private var coach = true
     private var updPref: Preference? = null
     private var dataPref: Preference? = null
+    private var treePref: Preference? = null
+    private var modelPref: Preference? = null
+    private var queuePref: Preference? = null
+    private val pickTree = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocumentTree()) { u ->
+        if (u != null) { NoteStore.setTree(requireContext(), u); refreshNotes() }
+    }
+    private val notesTick = object : Runnable { override fun run() { refreshNotes(); mainHandler.postDelayed(this, 1500) } }
     private var stabPref: ListPreference? = null
     private val ui = Engine.Ui { refreshDynamic() }
 
@@ -102,7 +111,12 @@ class SettingsFragment : PreferenceFragmentCompat(), SharedPreferences.OnSharedP
             img.action("Gdzie są nagrania?", "Galeria → Filmy / TrenerNaWodzie. Dźwięk jest dołączany po zatrzymaniu nagrania.") {}
         }
 
-        val ui0 = cat("Wygląd i dotyk", "talk")
+        val ui0 = cat("Wygląd i dotyk", "look")
+        ui0.list("accent", "Kolor akcentu", arrayOf("Malinowy", "Szałwia", "Terakota", "Ciepła szarość", "Żółty", "Własny kolor"),
+            arrayOf("#D4707C", "#94AE97", "#C4907A", "#C9C2B8", "#F1E65C", "own"), "#D4707C")
+        ui0.edit("accent_own", "Własny kolor", "").apply {
+            summaryProvider = Preference.SummaryProvider<EditTextPreference> { p -> (if (p.text.isNullOrBlank()) "Kod HEX, np. #D46E7A." else p.text!!) + " Działa po wybraniu „Własny kolor” powyżej." }
+        }
         ui0.sw("haptics", "Wibracje przycisków", "Krótka wibracja przy przełączaniu: włączenie i wyłączenie czuć inaczej.", true)
 
         val talk = cat("Rozmowa i przyciski", "talk")
@@ -131,11 +145,15 @@ class SettingsFragment : PreferenceFragmentCompat(), SharedPreferences.OnSharedP
 
         if (coach) {
             val nt = cat("Notatki głosowe", "snd")
-            nt.sw("note_transcribe", "Zapisuj transkrypcję obok nagrania", "Plik .txt obok .m4a w Dokumenty/TrenerNaWodzie/Notatki.", true)
+            nt.list("note_what", "Domyślnie zapisuj", arrayOf("Tekst", "Nagranie", "Tekst i nagranie"), arrayOf(NoteStore.TEXT, NoteStore.AUDIO, NoteStore.BOTH), NoteStore.TEXT)
+            nt.list("note_dest", "Domyślne miejsce", arrayOf("W Obsidianie", "Na telefonie (Dokumenty/TrenerNaWodzie/Notatki)", "Na telefonie i w Obsidianie"), arrayOf(NoteStore.OBSIDIAN, NoteStore.PHONE, NoteStore.ALL), NoteStore.OBSIDIAN)
+            treePref = nt.action("Folder w Obsidianie", "—") { try { pickTree.launch(null) } catch (_: Exception) { Notifier.toast("Telefon nie ma okna wyboru folderu") } }
+            modelPref = nt.action("Rozpoznawanie mowy w telefonie", "—") { modelClick() }
+            queuePref = nt.action("Kolejka notatek", "—") { queueDialog() }
             nt.edit("openai_key", "Klucz OpenAI (opcjonalnie)", "").apply {
                 setOnBindEditTextListener { it.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD }
                 summaryProvider = Preference.SummaryProvider<EditTextPreference> { p ->
-                    if (p.text.isNullOrBlank()) "Brak – transkrypcja w telefonie (Android 13+). Z kluczem: dokładniejszy model Whisper, wymaga internetu." else "Ustawiony – transkrypcję robi Whisper."
+                    if (p.text.isNullOrBlank()) "Brak. Klucz jest używany tylko, dopóki model w telefonie nie jest pobrany." else "Ustawiony – używany tylko, dopóki model w telefonie nie jest pobrany (wymaga internetu)."
                 }
             }
         }
@@ -230,6 +248,36 @@ class SettingsFragment : PreferenceFragmentCompat(), SharedPreferences.OnSharedP
         }
     }
 
+    private fun refreshNotes() {
+        treePref?.summary = NoteStore.treeLabel().ifEmpty { "Nie wybrano. Wskaż w magazynie Obsidiana folder na notatki z wody (np. „Notatki z wody”)." }
+        modelPref?.summary = Parakeet.status()
+        val q = NoteStore.list
+        queuePref?.summary = if (q.isEmpty()) "Pusta – wszystkie notatki są zapisane." else "Czeka: ${q.size}. Dotknij, aby zobaczyć powód."
+    }
+
+    private fun modelClick() {
+        val a = activity ?: return
+        if (!Parakeet.ready) { Parakeet.askDownload(a); return }
+        com.google.android.material.dialog.MaterialAlertDialogBuilder(a).setTitle("Usunąć model rozpoznawania mowy?")
+            .setMessage("Zwolni się ${fmtBytes(Parakeet.totalBytes)}. Tekst z notatek nie powstanie, dopóki nie pobierzesz go ponownie.")
+            .setPositiveButton("Usuń") { _, _ -> Parakeet.delete(); refreshNotes() }.setNegativeButton("Anuluj", null).show()
+    }
+
+    /** Notatki, które jeszcze nie trafiły na miejsce, z pełnym opisem błędu. */
+    private fun queueDialog() {
+        val a = activity ?: return
+        val q = NoteStore.list
+        if (q.isEmpty()) return
+        val txt = q.joinToString("\n\n") { n ->
+            n.time("dd.MM HH:mm:ss") + " (${n.ms / 1000} s)\n" + (if (n.error.isNotEmpty()) n.error else if (!n.chosen) "czeka na wybór" else "czeka na swoją kolej (np. na koniec nagrywania filmu)") +
+                (n.text?.let { "\nTekst: $it" } ?: "")
+        }
+        com.google.android.material.dialog.MaterialAlertDialogBuilder(a).setTitle("Kolejka notatek").setMessage(txt)
+            .setPositiveButton("Spróbuj ponownie") { _, _ -> NoteStore.retryAll() }
+            .setNeutralButton("Nagrania na telefon") { _, _ -> NoteStore.rescue() }
+            .setNegativeButton("Zamknij", null).show()
+    }
+
     private fun refreshDynamic() {
         val tot = Engine.bytesSent + Engine.bytesRecv
         val mins = if (Engine.sessionStart > 0) maxOf(1.0, (System.currentTimeMillis() - Engine.sessionStart) / 60000.0) else 1.0
@@ -249,11 +297,13 @@ class SettingsFragment : PreferenceFragmentCompat(), SharedPreferences.OnSharedP
         activity?.title = SECTIONS.firstOrNull { it.first == sec }?.second ?: "Ustawienia"
         preferenceManager.sharedPreferences?.registerOnSharedPreferenceChangeListener(this)
         Engine.addUi(ui)
+        mainHandler.post(notesTick)
     }
 
     override fun onPause() {
         preferenceManager.sharedPreferences?.unregisterOnSharedPreferenceChangeListener(this)
         Engine.removeUi(ui)
+        mainHandler.removeCallbacks(notesTick)
         super.onPause()
     }
 
@@ -262,7 +312,15 @@ class SettingsFragment : PreferenceFragmentCompat(), SharedPreferences.OnSharedP
         when (key) {
             "vol_up", "vol_down" -> { Controls.applyVolumeMode(); Engine.reportSettings() }
             "headset_action" -> Engine.reportSettings()
-            "note_transcribe", "openai_key" -> {}
+            "note_what", "note_dest", "obsidian_tree", "parakeet_dl" -> {}
+            "openai_key" -> NoteStore.kick()
+            "accent", "accent_own" -> {
+                if (Prefs.sp.getString("accent", "") == "own") {
+                    val c = (Prefs.sp.getString("accent_own", "") ?: "").trim()
+                    if (!Regex("#[0-9A-Fa-f]{6}").matches(c)) Notifier.toast("Wpisz własny kolor w postaci #D46E7A – do tego czasu jest malinowy")
+                }
+                activity?.recreate()
+            }
             "rec_raw" -> Notifier.toast("Zmiana zadziała od następnej sesji")
             "standby_coach", "standby_ath" -> StandbyService.ensure(requireContext())
             "sport_inv_h", "sport_inv_v", "sport_inv_roll" -> {}

@@ -264,6 +264,13 @@ object Vol {
 
     private fun setGain(g: Float) { Prefs.sp.edit().putString("gain", fmt(g)).apply(); Engine.onSettingChanged("gain") }
 
+    /** Ustawia głośność rozmowy z suwaka (procent zakresu telefonu). */
+    fun set(ctx: Context, pct: Int) {
+        val a = am(ctx); val st = stream(ctx); val max = a.getStreamMaxVolume(st)
+        val v = Math.round(pct * max / 100f).coerceIn(1, max)
+        if (v != a.getStreamVolume(st)) { try { a.setStreamVolume(st, v, 0) } catch (_: Exception) {}; remember(ctx) }
+    }
+
     /** Głośność rozmowy w procentach (0–100). */
     fun pct(ctx: Context): Int { val a = am(ctx); val st = stream(ctx); return a.getStreamVolume(st) * 100 / a.getStreamMaxVolume(st).coerceAtLeast(1) }
 

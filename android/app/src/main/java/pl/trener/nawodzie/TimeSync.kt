@@ -98,7 +98,7 @@ object GpsClock : LocationListener {
     fun nowUtc(): Long = utcMs(SystemClock.elapsedRealtimeNanos())
 }
 
-/** Odliczanie ostatniej minuty przed startem (wciśnięte na sygnał 1 minuty) i czas od startu przez 15 minut. */
+/** Odliczanie do startu (wciśnięte na sygnał 1, 2 albo 3 minut) i czas od startu przez 15 minut. */
 object LastMinute {
     const val HOLD_MS = 60 * 60_000L      // czas od startu pokazywany przez godzinę
     @Volatile var startUtc = 0L; private set      // 0 – wyłączone
@@ -107,8 +107,15 @@ object LastMinute {
     val syncs = CopyOnWriteArrayList<Pair<Long, Int>>()
     var onChange: (() -> Unit)? = null
 
-    fun press() {
-        pressedUtc = GpsClock.nowUtc(); startUtc = pressedUtc + 60_000L; syncs.clear(); onChange?.invoke()
+    @Volatile var preset = 60; private set
+    /** Sekundy do startu (ujemne po starcie). */
+    fun left(utc: Long): Double = (startUtc - utc) / 1000.0
+    /** Dwa sygnały najbliższe bieżącemu czasowi – do wyrównania odliczania. */
+    fun pair(t: Double): Pair<Int, Int> = when { t > 110 && preset >= 180 -> 180 to 120; t > 75 -> 120 to 60; t > 37.5 -> 60 to 30; else -> 30 to 15 }
+
+    /** Sygnał „1 / 2 / 3 minuty do startu”. */
+    fun press(sec: Int = 60) {
+        pressedUtc = GpsClock.nowUtc(); startUtc = pressedUtc + sec * 1000L; preset = sec; syncs.clear(); onChange?.invoke()
     }
     /** Sygnał „30 s” albo „15 s” do startu: start = teraz + [sec]. */
     fun sync(sec: Int) {
@@ -188,7 +195,7 @@ class Stamp {
 
     fun drawCountdown(text: String) {
         cdBmp.eraseColor(Color.TRANSPARENT)
-        bgP.color = if (text.startsWith("+")) GREEN else 0xFFA2543F.toInt()   // ceglasty przed startem, zielony po
+        bgP.color = if (text.startsWith("+")) GREEN else 0xFFA8475A.toInt()   // ciemny malinowy przed startem (biały napis musi być czytelny), zielony po
         r.set(0f, 0f, cdBmp.width.toFloat(), cdBmp.height.toFloat())
         cC.drawRoundRect(r, 16f, 16f, bgP)
         val dot = text.indexOf('.')

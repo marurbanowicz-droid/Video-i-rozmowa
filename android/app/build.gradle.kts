@@ -70,4 +70,6 @@ dependencies {
     implementation("io.getstream:stream-webrtc-android:1.1.3")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("com.google.zxing:core:3.5.3")
+    // rozpoznawanie mowy w telefonie (k2-fsa/sherpa-onnx 1.12.20, Apache 2.0); tylko biblioteki arm64-v8a
+    implementation(files("libs/sherpa-onnx-1.12.20-arm64.aar"))
 }
