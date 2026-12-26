@@ -2,6 +2,7 @@ name: UI test
 on:
   push:
     branches: ["test-ui-*"]
+permissions: {contents: write}
 jobs:
   ui:
     runs-on: ubuntu-latest
@@ -25,6 +26,10 @@ jobs:
           ram-size: 4096M
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back virtualscene
           script: bash tools/run_ui.sh
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with: {name: shots, path: shots}
+      - if: always()
+        run: |
+          sudo apt-get install -yq imagemagick >/dev/null
+          cd shots && for f in *.png; do convert "$f" -resize 50% -quality 82 "${f%.png}.jpg"; rm "$f"; done
+          tail -c 3000000 logcat.txt | grep -E "nawodzie|AndroidRuntime|FATAL|Notes|Parakeet" | tail -400 > lc.txt; rm logcat.txt; cd ..
+          git config user.name ui-test; git config user.email ui-test@users.noreply.github.com
+          git checkout -qb test-shots-1.13.0; git add -f shots; git commit -qm "zrzuty testowe"; git push -qf origin test-shots-1.13.0
