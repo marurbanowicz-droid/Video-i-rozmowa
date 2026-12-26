@@ -6,6 +6,11 @@
         <item name="colorSecondary">@color/acc</item>
         <item name="android:colorBackground">@color/bg</item>
         <item name="colorSurface">@color/bg</item>
+        <item name="colorPrimaryContainer">@color/line</item>
+        <item name="colorSecondaryContainer">@color/line</item>
+        <item name="colorSurfaceContainerHigh">@color/card2</item>
+        <item name="colorSurfaceContainerHighest">@color/card</item>
+        <item name="colorOnSurfaceVariant">@color/mut</item>
         <item name="android:windowBackground">@color/bg</item>
         <item name="android:statusBarColor">@color/bg</item>
         <item name="android:navigationBarColor">@color/bg</item>
