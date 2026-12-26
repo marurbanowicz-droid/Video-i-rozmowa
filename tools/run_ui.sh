@@ -1,8 +1,8 @@
 mkdir -p shots
 adb shell wm size 1080x2340; adb shell wm density 450
-adb install -g android/app/build/outputs/apk/release/app-release.apk
+if [ "$V" = arm ]; then adb install -g --abi arm64-v8a app.apk; else adb install -g app.apk; fi
 adb logcat -c
-python3 tools/ui_test.py "$(cat tools/start.txt)" 2>&1 | tee shots/out.txt
-adb logcat -d > shots/logcat.txt
-grep -n "FATAL\|AndroidRuntime" -A14 shots/logcat.txt | head -60 || true
+python3 tools/$V.py 2>&1 | tee shots/out-$V.txt
+adb logcat -d > logcat.txt
+grep -E "nawodzie|AndroidRuntime|FATAL|Notes|Parakeet|sherpa|libc  |DEBUG" logcat.txt | tail -500 > shots/lc-$V.txt
 exit 0
