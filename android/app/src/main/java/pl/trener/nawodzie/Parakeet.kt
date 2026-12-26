@@ -29,11 +29,13 @@ object Parakeet {
         Part("decoder.int8.onnx", 11_845_274L, "0222a86147299d4dee90edf95b6d13827edb42ad8b7c9cf0b2582f030937c0b5"),
         Part("joiner.int8.onnx", 6_355_277L, "cbd02f3696e9944970111fb439d9c3fd365a80374565f13f2b9c7007d253fc98"),
         Part("tokens.txt", 93_939L, "d58544679ea4bc6ac563d1f545eb7d474bd6cfa467f0a6e2c1dc1c7d37e3c35d"))
-    private const val BASE = "https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/resolve/main/"
+    // stała wersja plików – na „main” autorzy podmieniają model i sumy kontrolne przestają się zgadzać
+    private const val BASE = "https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/resolve/ed5d745623472f97cfc2e6c2916ee248798fc5a8/"
     val totalBytes = PARTS.sumOf { it.size }
 
     private lateinit var app: Context
     @Volatile private var verifying = false
+    @Volatile private var recheck = false     // kolejny plik skończył się pobierać w trakcie sprawdzania
     @Volatile var lastError = ""; private set
 
     /** Biblioteka jest dołączona tylko dla procesorów 64-bitowych ARM (wszystkie nowsze telefony). */
@@ -124,7 +126,8 @@ object Parakeet {
 
     /** Po zakończeniu pobierania: rozmiar i suma kontrolna każdego pliku, potem model jest gotowy. */
     private fun check() {
-        if (verifying) return
+        if (verifying) { recheck = true; return }
+        recheck = false
         verifying = true
         Thread {
             var kick = false
@@ -147,6 +150,7 @@ object Parakeet {
                     else { bad.forEach { file(it).delete() }; lastError = "uszkodzony plik ${bad.first().name}"; Notifier.toast("Model mowy: ${lastError}. Pobierz ponownie.") }
                 }
             } catch (e: Throwable) { lastError = "${e.message}" } finally { verifying = false }
+            if (recheck && ids().isNotEmpty()) onMain { check() }
             if (kick) NoteStore.kick()
         }.start()
     }
