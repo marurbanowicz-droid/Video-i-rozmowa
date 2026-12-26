@@ -1,0 +1,51 @@
+shot 00-start pid 3634
+!! brak Got it [('', 'Panel pokoju'), ('Mój pokój', ''), ('POŁĄCZONO', ''), (' 0/0', 'Połączeni: 0 z 0, otwórz'), (' 60%', 'Głośność rozmowy, otwórz (przytrzymaj: głośność i mikrofon)'), ('1:00', 'Timer startu: wciśnij na sygnał 1 min do startu'), ('2:00', 'Timer startu: wciśnij na sygnał 2 min do startu'), ('3:00', 'Timer startu: wciśnij na sygnał 3 min do startu'), ('Wyciszono wszystko · dotknij, aby przywrócić', ''), ('', 'Notatka głosowa start / stop'), ('', 'Wyciszenie mikrofonu (przytrzymaj: wycisz wszystko)'), ('', 'Nagrywanie start / stop (przytrzymaj: obraz)'), ('', 'Tryb ponton: wycisz wszystkich'), ('', 'Stabilizacja obrazu (przytrzymaj: szczegóły obrazu)')]
+shot 01-pion pid 3634
+[('', 'Panel pokoju', [39, 125, 326, 248]), ('Mój pokój', '', [142, 134, 326, 196]), ('POŁĄCZONO', '', [142, 204, 326, 239]), (' 0/0', 'Połączeni: 0 z 0, otwórz', [582, 125, 794, 248]), (' 60%', 'Głośność rozmowy, otwórz (przytrzymaj: głośność i mikrofon)', [816, 125, 1047, 248]), ('1:00', 'Timer startu: wciśnij na sygnał 1 min do startu', [349, 282, 506, 417]), ('2:00', 'Timer startu: wciśnij na sygnał 2 min do startu', [506, 282, 663, 417]), ('3:00', 'Timer startu: wciśnij na sygnał 3 min do startu', [663, 282, 820, 417]), ('Wyciszono wszystko · dotknij, aby przywrócić', '', [94, 445, 986, 552]), ('', 'Notatka głosowa start / stop', [22, 2104, 202, 2289]), ('', 'Wyciszenie mikrofonu (przytrzymaj: wycisz wszystko)', [202, 2104, 382, 2289]), ('', 'Nagrywanie start / stop (przytrzymaj: obraz)', [382, 2104, 697, 2289]), ('', 'Tryb ponton: wycisz wszystkich', [697, 2104, 877, 2289]), ('', 'Stabilizacja obrazu (przytrzymaj: szczegóły obrazu)', [877, 2104, 1058, 2289])]
+shot 02-osoby pid 3634
+shot 03-glosnosc pid 3634
+shot 04-tryb pid 3634
+shot 05-zrodlo pid 3634
+shot 06-szum-lista pid 3634
+shot 07-szum pid 3634
+shot 08-zoom pid 3634
+shot 09-timer1 pid 3634
+shot 10-timer3 pid 3634
+shot 11-sync pid 3634
+shot 12-nagrywa pid 3634
+shot 13-notatka pid 3634
+shot 14-karta pid 3634
+!! brak Nagranie [('', 'Panel pokoju'), ('Mój pokój', ''), ('POŁĄCZONO', ''), (' 0/0', 'Połączeni: 0 z 0, otwórz'), (' 60%', 'Głośność rozmowy, otwórz (przytrzymaj: głośność i mikrofon)'), ('2:00', 'Sygnał 2:00 do startu – wyrównaj odliczanie'), ('1:20', ''), ('1:00', 'Sygnał 1:00 do startu – wyrównaj odliczanie'), ('×', 'Wyłącz timer'), ('Wyciszono wszystko · dotknij, aby przywrócić', ''), ('', 'Notatka głosowa start / stop'), ('', 'Wyciszenie mikrofonu (przytrzymaj: wycisz wszystko)'), ('', 'Nagrywanie start / stop (przytrzymaj: obraz)'), ('', 'Tryb ponton: wycisz wszystkich'), ('', 'Stabilizacja obrazu (przytrzymaj: szczegóły obrazu)')]
+shot 15-karta2 pid 3634
+!! brak Zapisz [('', 'Panel pokoju'), ('Mój pokój', ''), ('POŁĄCZONO', ''), (' 0/0', 'Połączeni: 0 z 0, otwórz'), (' 60%', 'Głośność rozmowy, otwórz (przytrzymaj: głośność i mikrofon)'), ('1:00', 'Sygnał 1:00 do startu – wyrównaj odliczanie'), ('1:09', ''), ('0:30', 'Sygnał 0:30 do startu – wyrównaj odliczanie'), ('×', 'Wyłącz timer'), ('Wyciszono wszystko · dotknij, aby przywrócić', ''), ('', 'Notatka głosowa start / stop'), ('', 'Wyciszenie mikrofonu (przytrzymaj: wycisz wszystko)'), ('', 'Nagrywanie start / stop (przytrzymaj: obraz)'), ('', 'Tryb ponton: wycisz wszystkich'), ('', 'Stabilizacja obrazu (przytrzymaj: szczegóły obrazu)')]
+shot 21-poziom pid 3634
+shot 21-poziom-osoby pid 3634
+!! brak Głośność rozmowy [('0', 'Pokój Mój pokój: połączonych 0 z 0'), ('', 'Zaproś zawodnika'), ('1:00', 'Sygnał 1:00 do startu – wyrównaj odliczanie'), ('0:47', ''), ('0:30', 'Sygnał 0:30 do startu – wyrównaj odliczanie'), ('×', 'Wyłącz timer'), ('Wyciszono wszystko · dotknij, aby przywrócić', ''), ('', 'Notatka głosowa start / stop'), ('', 'Wyciszenie mikrofonu (przytrzymaj: wycisz wszystko)'), ('', 'Nagrywanie start / stop (przytrzymaj: obraz)'), ('', 'Tryb ponton: wycisz wszystkich'), ('', 'Stabilizacja obrazu (przytrzymaj: szczegóły obrazu)')]
+shot 21-poziom-glosnosc pid 3634
+shot 21-poziom-tryby pid 3634
+shot 21-karta pid 3634
+!! brak Porzuć [('0', 'Pokój Mój pokój: połączonych 0 z 0'), ('', 'Zaproś zawodnika'), ('0:30', 'Sygnał 0:30 do startu – wyrównaj odliczanie'), ('0:14', ''), ('0:15', 'Sygnał 0:15 do startu – wyrównaj odliczanie'), ('×', 'Wyłącz timer'), ('Wyciszono wszystko · dotknij, aby przywrócić', ''), ('', 'Notatka głosowa start / stop'), ('', 'Wyciszenie mikrofonu (przytrzymaj: wycisz wszystko)'), ('', 'Nagrywanie start / stop (przytrzymaj: obraz)'), ('', 'Tryb ponton: wycisz wszystkich'), ('', 'Stabilizacja obrazu (przytrzymaj: szczegóły obrazu)')]
+shot 23-poziom-odwr pid 3634
+cache Połączeni
+shot 23-poziom-odwr-osoby pid 3634
+!! brak Głośność rozmowy [('0', 'Pokój Mój pokój: połączonych 0 z 0'), ('', 'Zaproś zawodnika'), ('+0:18', ''), ('×', 'Wyłącz timer'), ('Wyciszono wszystko · dotknij, aby przywrócić', ''), ('', 'Notatka głosowa start / stop'), ('', 'Wyciszenie mikrofonu (przytrzymaj: wycisz wszystko)'), ('', 'Nagrywanie start / stop (przytrzymaj: obraz)'), ('', 'Tryb ponton: wycisz wszystkich'), ('', 'Stabilizacja obrazu (przytrzymaj: szczegóły obrazu)')]
+shot 23-poziom-odwr-glosnosc pid 3634
+shot 23-poziom-odwr-tryby pid 3634
+shot 30-pion pid 3634
+shot 31-ostatnie10 pid 3634
+shot 32-po-starcie pid 3634
+shot 33-ustawienia-tryb pid 3634
+shot 40-ustawienia pid 3634
+shot 41-notatki pid 3634
+shot 42-kolejka pid 3634
+!! brak Zamknij [('Mikrofon bez filtrów telefonu – sygnał startu nie jest tłumiony. Działa po ponownym rozpoczęciu sesji. Używaj w słuchawkach (bez głośnika), żeby nie było echa.', ''), ('Filtr niskich tonów (wiatr)', ''), ('Tłumi dudnienie wiatru i silnika.', ''), ('Zawodnicy słyszą się nawzajem', ''), ('Każdy zawodnik łączy się z każdym – działa też z zawodnikami na stronie (iPhone).', ''), ('Notatki głosowe', ''), ('Domyślnie zapisuj', ''), ('Tekst', ''), ('Domyślne miejsce', ''), ('W Obsidianie', ''), ('Folder w Obsidianie', ''), ('Nie wybrano. Wskaż w magazynie Obsidiana folder na notatki z wody (np. „Notatki z wody”).', ''), ('Rozpoznawanie mowy w telefonie', ''), ('Niepobrany. Dotknij, aby pobrać 639.5 MB.', ''), ('Kolejka notatek', ''), ('Pusta – wszystkie notatki są zapisane.', ''), ('Klucz OpenAI (opcjonalnie)', ''), ('Brak. Klucz jest używany tylko, dopóki model w telefonie nie jest pobrany.', '')]
+shot 43-wyglad pid 3634
+shot 44-szalwia pid 3634
+shot 45-pion-szalwia pid 3634
+shot 50-start pid 9891
+[('⛵ Trener na wodzie', ''), ('Rozmowa z zawodnikami i nagrywanie wideo z dźwiękiem jednocześnie.', ''), ('↻ Wznów sesję trenera (Mój pokój)', ''), ('Jestem trenerem', ''), ('Jestem zawodnikiem', ''), ('Dołączam jako trener', ''), ('📱 Link dla zawodników z iPhone’em', ''), ('https://marurbanowicz-droid.github.io/Video-i-rozmowa/', ''), ('Kopiuj link', ''), ('Zamknij aplikację', ''), ('Sprawdź aktualizacje', ''), ('wersja 1.13.0', '')]
+shot 51-dolacz pid 9891
+shot 51b pid 9891
+shot 52-zawodnik pid 9891
+shot 53-zawodnik-wyciszony pid 9891
+shot 54-zawodnik-poziom pid 9891
