@@ -5,6 +5,4 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - run: |
-          B=https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/resolve/main
-          for f in encoder.int8.onnx decoder.int8.onnx joiner.int8.onnx tokens.txt; do curl -sIL $B/$f | grep -iE "x-linked|x-repo-commit|content-length" ; curl -sL $B/$f -o $f; stat -c '%n %s' $f; sha256sum $f; done
-          curl -s "https://huggingface.co/api/models/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/tree/main" | head -c 3000
+          for c in ed5d745623472f97cfc2e6c2916ee248798fc5a8 2bda32ec70b097a55adaa07d9a7173915b43cc78 main; do echo "KOM $c"; for f in encoder.int8.onnx tokens.txt; do curl -sI https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/resolve/$c/$f | grep -iE "^(HTTP|x-linked|x-repo-commit|etag)" | sed "s/^/KOM $f /"; done; done
