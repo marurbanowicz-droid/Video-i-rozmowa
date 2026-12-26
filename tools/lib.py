@@ -8,6 +8,13 @@ def shot(n):
     with open(f'{O}/{n}.png','wb') as f: f.write(subprocess.run(['adb','exec-out','screencap','-p'],capture_output=True).stdout)
     print('shot',n,'pid',sh('pidof',PK).strip(),flush=True)
 def nodes():
+    for _ in range(3):
+        N=nodes0()
+        w=[b for t,d,b in N if t=='Wait']
+        if not w or not any("responding" in t for t,_,_ in N): return N
+        b=w[0]; print('zamykam okno systemu',flush=True); sh('input','tap',str((b[0]+b[2])//2),str((b[1]+b[3])//2)); time.sleep(5)
+    return N
+def nodes0():
     for _ in range(1):
         sh('rm','-f','/sdcard/u.xml'); sh('uiautomator','dump','/sdcard/u.xml'); x=sh('cat','/sdcard/u.xml')
         try: return [(n.get('text') or '',n.get('content-desc') or '',list(map(int,re.findall(r'\d+',n.get('bounds'))))) for n in ET.fromstring(x[x.index('<'):]).iter('node')]
@@ -36,7 +43,7 @@ def prep():
     sh('settings','put','global','heads_up_notifications_enabled','0'); sh('dumpsys','deviceidle','whitelist','+'+PK)
     sh('cmd','overlay','enable','com.android.internal.display.cutout.emulation.hole'); time.sleep(3)
     sh('mkdir','-p','/sdcard/Documents/Magazyn/NotatkiZWody'); emu('avd','hostmicon'); rot(0,9.81)
-    sh('am','start','-n',PK+'/.MainActivity'); time.sleep(6); tap('Jestem trenerem',wait=10); tap('Wyciszono wszystko')
+    sh('am','start','-n',PK+'/.MainActivity'); time.sleep(6); nodes(); shot('00'); tap('Jestem trenerem',wait=12); tap('Wyciszono wszystko')
 def note(sec=8):
     tap('Notatka głosowa',wait=1); say(); time.sleep(sec); tap('Notatka głosowa',wait=2.5)
 def folder():
