@@ -32,7 +32,7 @@ def emu(*a): subprocess.run(['adb','emu',*a],capture_output=True)
 def rot(x,y): emu('sensor','set','acceleration',f'{x}:{y}:0'); time.sleep(4)
 def say(): subprocess.Popen(['paplay','/tmp/mowa.wav'])
 def prep():
-    sh('settings','put','system','accelerometer_rotation','1'); sh('settings','put','secure','immersive_mode_confirmations','confirmed')
+    sh('settings','put','global','hide_error_dialogs','1'); sh('settings','put','system','accelerometer_rotation','1'); time.sleep(20); sh('settings','put','secure','immersive_mode_confirmations','confirmed')
     sh('settings','put','global','heads_up_notifications_enabled','0'); sh('dumpsys','deviceidle','whitelist','+'+PK)
     sh('cmd','overlay','enable','com.android.internal.display.cutout.emulation.hole'); time.sleep(3)
     sh('mkdir','-p','/sdcard/Documents/Magazyn/NotatkiZWody'); emu('avd','hostmicon'); rot(0,9.81)

@@ -1,7 +1,7 @@
 from lib import *
 prep(); shot('01-pion'); tap('Głośność rozmowy'); shot('03-glosnosc'); swipe(300,1100,300,1101,50,1)
-note(); shot('14-karta'); tap('Nagranie'); tap('Oba miejsca'); shot('15-karta2'); tap('Wybierz folder'); folder(); shot('16-po-folderze'); time.sleep(5)
-print(sh('ls','-R','/sdcard/Documents')); print(sh('sh','-c','"cat /sdcard/Documents/Magazyn/NotatkiZWody/*.md"'))
+note(); shot('14-karta'); tap('Nagranie'); tap('Oba miejsca'); shot('15-karta2'); tap('Zapisz'); shot('16')
+print(sh('ls','-R','/sdcard/Documents')); 
 sh('input','tap','400','1000'); sh('input','tap','400','1000'); time.sleep(1.5); shot('17-podwojne')
 tap('Timer startu: wciśnij na sygnał 3')
 for x,n in((9.81,'A'),(-9.81,'B')):
