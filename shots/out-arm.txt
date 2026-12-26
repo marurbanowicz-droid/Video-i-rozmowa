@@ -1,0 +1,88 @@
+restarting adbd as root
+zamykam okno systemu
+shot 00 pid 5018
+shot 60-arm pid 5018
+shot 60b pid 5018
+shot 63 pid 5018
+shot 64-kolejka pid 5018
+shot 64c pid 5018
+shot 65-pobieranie pid 5018
+shot sys-Documents pid 5018
+shot sys-Magazyn pid 5018
+shot sys-NotatkiZWody pid 5018
+shot 64b-folder pid 5018
+0 []
+1 []
+2 []
+3 []
+4 []
+5 []
+6 []
+7 []
+8 []
+9 []
+10 []
+11 []
+12 []
+13 []
+14 []
+15 []
+16 []
+17 []
+18 []
+19 []
+20 []
+21 []
+22 []
+23 []
+24 []
+25 []
+26 []
+27 []
+28 []
+29 []
+30 []
+31 []
+32 []
+33 []
+34 []
+35 []
+36 []
+37 []
+38 []
+39 []
+40 []
+41 []
+42 []
+43 []
+44 []
+shot 66-koniec pid 5018
+!! brak Kolejka [('Allow Trener na wodzie to access files in NotatkiZWody?', ''), ('This will let Trener na wodzie access current and future content stored in NotatkiZWody.', ''), ('CANCEL', ''), ('ALLOW', '')]
+shot 67 pid 5018
+/sdcard/Documents:
+total 16
+drwxrws--- 3 u0_a178 media_rw 4096 2026-12-26 12:07 Magazyn
+drwxrws--- 3 u0_a178 media_rw 4096 2026-12-26 12:11 TrenerNaWodzie
+
+/sdcard/Documents/Magazyn:
+total 8
+drwxrws--- 2 u0_a178 media_rw 4096 2026-12-26 12:07 NotatkiZWody
+
+/sdcard/Documents/Magazyn/NotatkiZWody:
+total 0
+
+/sdcard/Documents/TrenerNaWodzie:
+total 8
+drwxrws--- 2 u0_a178 media_rw 4096 2026-12-26 12:11 Notatki
+
+/sdcard/Documents/TrenerNaWodzie/Notatki:
+total 72
+-rwxrwx--- 1 u0_a178 media_rw 59919 2026-12-26 12:11 Notatka_2026-12-26_07-33-07.m4a
+-rwxrwx--- 1 u0_a178 media_rw   115 2026-12-26 12:11 Notatka_2026-12-26_07-33-07.txt
+
+== /sdcard/Documents/Magazyn/NotatkiZWody/*.md
+== /sdcard/Documents/TrenerNaWodzie/Notatki/Notatka_2026-12-26_07-33-07.txt
+Notatka głosowa – 26.12.2026 07:33:07
+
+I na na półno zrobiła zwrot się górnej boi. Jutro świczymy starty.
+

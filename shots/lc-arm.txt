@@ -1,0 +1,500 @@
+12-26 12:07:17.246  5018  5110 W Notes   : note
+12-26 12:07:17.246  5018  5110 W Notes   : pl.trener.nawodzie.Transcriber$NotReady: model rozpoznawania mowy nie jest pobrany
+12-26 12:07:17.246  5018  5110 W Notes   : 	at pl.trener.nawodzie.Transcriber.run(Transcriber.kt:26)
+12-26 12:07:17.246  5018  5110 W Notes   : 	at pl.trener.nawodzie.NoteStore.process(NoteStore.kt:126)
+12-26 12:07:17.246  5018  5110 W Notes   : 	at pl.trener.nawodzie.NoteStore.kick$lambda$16(NoteStore.kt:110)
+12-26 12:07:17.246  5018  5110 W Notes   : 	at pl.trener.nawodzie.NoteStore.$r8$lambda$afyf0xo9Tz8QCBZXzXiwmMHRfGY(Unknown Source:0)
+12-26 12:07:17.246  5018  5110 W Notes   : 	at pl.trener.nawodzie.NoteStore$$ExternalSyntheticLambda2.run(D8$$SyntheticClass:0)
+12-26 12:07:17.246  5018  5110 W Notes   : 	at java.lang.Thread.run(Thread.java:1012)
+12-26 12:07:18.686  5146  5146 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 12:07:18.693  5146  5146 I AndroidRuntime: Using default boot image
+12-26 12:07:18.693  5146  5146 I AndroidRuntime: Leaving lock profiling enabled
+12-26 12:07:18.821  5146  5146 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-26 12:07:19.210  5018  5174 D ProfileInstaller: Installing profile for pl.trener.nawodzie
+12-26 12:07:19.693   518   594 W NotificationService: Toast already killed. pkg=pl.trener.nawodzie token=android.os.BinderProxy@d2fc098
+12-26 12:07:20.707  5146  5146 D AndroidRuntime: Shutting down VM
+12-26 12:07:21.907   518  2343 I ImeTracker: pl.trener.nawodzie:b4ba3bd9: onRequestHide at ORIGIN_SERVER_HIDE_INPUT reason HIDE_UNSPECIFIED_WINDOW
+12-26 12:07:21.907   518  2343 I ImeTracker: pl.trener.nawodzie:b4ba3bd9: onCancelled at PHASE_SERVER_SHOULD_HIDE
+12-26 12:07:22.038  1587  1587 I GoogleInputMethodService: GoogleInputMethodService.onStartInput():1877 onStartInput(EditorInfo{inputType=0x0(NULL) imeOptions=0x0 privateImeOptions=null actionName=UNSPECIFIED actionLabel=null actionId=0 initialSelStart=-1 initialSelEnd=-1 initialCapsMode=0x0 hintText=null label=null packageName=pl.trener.nawodzie fieldId=0 fieldName=null extras=null}, false)
+12-26 12:07:22.211   518  2297 W NotificationService: Toast already killed. pkg=pl.trener.nawodzie token=android.os.BinderProxy@cc613c3
+12-26 12:07:22.753  5268  5368 W libc    : Access denied finding property "ro.hardware.chipname"
+12-26 12:07:23.074  3312  3619 W libc    : Access denied finding property "persist.adb.tls_server.enable"
+12-26 12:07:23.079  3312  3619 W libc    : Access denied finding property "service.adb.tls.port"
+12-26 12:07:26.768  5529  5529 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 12:07:26.773  5529  5529 I AndroidRuntime: Using default boot image
+12-26 12:07:26.773  5529  5529 I AndroidRuntime: Leaving lock profiling enabled
+12-26 12:07:26.962  5529  5529 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-26 12:07:27.580  5533  5533 I ContentCaptureHelper: Setting logging level to DEBUG
+12-26 12:07:27.809  1770  1770 I ContentCaptureHelper: Setting logging level to DEBUG
+12-26 12:07:28.792  5529  5529 D AndroidRuntime: Shutting down VM
+12-26 12:07:29.378  5268  5368 W libc    : Access denied finding property "ro.hardware.chipname"
+12-26 12:07:30.449  5679  5679 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 12:07:30.455  5679  5679 I AndroidRuntime: Using default boot image
+12-26 12:07:30.455  5679  5679 I AndroidRuntime: Leaving lock profiling enabled
+12-26 12:07:30.624  5679  5679 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-26 12:07:30.955  3312  3381 W libc    : Access denied finding property "persist.adb.tls_server.enable"
+12-26 12:07:30.955  3312  3381 W libc    : Access denied finding property "service.adb.tls.port"
+12-26 12:07:31.676  5679  5679 D AndroidRuntime: Shutting down VM
+12-26 12:07:31.890  3312  3381 W libc    : Access denied finding property "persist.adb.tls_server.enable"
+12-26 12:07:31.894  3312  3381 W libc    : Access denied finding property "service.adb.tls.port"
+12-26 12:07:32.858   518  2357 I ActivityManager: Background started FGS: Allowed [callingPackage: pl.trener.nawodzie; callingUid: 10192; uidState: TOP ; uidBFSL: [BFSL]; intent: Intent { cmp=pl.trener.nawodzie/.SessionService (has extras) }; code:PROC_STATE_TOP; tempAllowListReason:<,reasonCode:SYSTEM_ALLOW_LISTED,duration:9223372036854775807,callingUid:-1>; targetSdkVersion:34; callerTargetSdkVersion:34; startForegroundCount:0; bindFromPackage:null: isBindService:false]
+12-26 12:07:32.872   518  2303 I ActivityTaskManager: START u0 {cmp=pl.trener.nawodzie/.CoachActivity} with LAUNCH_SINGLE_TASK from uid 10192 (BAL_ALLOW_VISIBLE_WINDOW) result code=0
+12-26 12:07:32.873   844   879 V WindowManagerShell: Transition requested: android.os.BinderProxy@66254b TransitionRequestInfo { type = OPEN, triggerTask = TaskInfo{userId=0 taskId=8 displayId=0 isRunning=true baseIntent=Intent { flg=0x10000000 cmp=pl.trener.nawodzie/.MainActivity } baseActivity=ComponentInfo{pl.trener.nawodzie/pl.trener.nawodzie.MainActivity} topActivity=ComponentInfo{pl.trener.nawodzie/pl.trener.nawodzie.CoachActivity} origActivity=null realActivity=ComponentInfo{pl.trener.nawodzie/pl.trener.nawodzie.MainActivity} numActivities=2 lastActiveTime=117292 supportsMultiWindow=true resizeMode=1 isResizeable=true minWidth=-1 minHeight=-1 defaultMinSize=220 token=WCT{android.window.IWindowContainerToken$Stub$Proxy@ddceb28} topActivityType=1 pictureInPictureParams=null shouldDockBigOverlays=false launchIntoPipHostTaskId=-1 lastParentTaskIdBeforePip=-1 displayCutoutSafeInsets=Rect(0, 133 - 0, 0) topActivityInfo=ActivityInfo{fa68041 pl.trener.nawodzie.CoachActivity} launchCookies=[] positionInParent=Point(0, 0) parentTaskId=-1 isFocused=true isVisible=true isVisibleRequested=true isSleeping=false topActivityInSizeCompat=false topActivityEligibleForLetterboxEducation= false topActivityLetterboxed= false isFromDoubleTap= false topActivityLetterboxVerticalPosition= -1 topActivityLetterboxHorizontalPosition= -1 topActivityLetterboxWidth=-1 topActivityLetterboxHeight=-1 locusId=null displayAreaFeatureId=1 cameraCompatControlState=hidden}, remoteTransition = null, displayChange = null }
+12-26 12:07:33.036   518  2303 I MediaSessionStack: addSession to bottom of stack | record: pl.trener.nawodzie/TrenerNaWodzie (userId=0)
+12-26 12:07:33.039   518  2303 I MediaSessionStack: onPlaybackStateChanged - Pushing session to top | record: pl.trener.nawodzie/TrenerNaWodzie (userId=0)
+12-26 12:07:33.046  1033  1033 D MediaPlayerList: onActiveSessionsChanged: controller: pl.trener.nawodzie
+12-26 12:07:33.048  1033  1033 I MediaPlayerList: Adding wrapped media player: pl.trener.nawodzie at key: 2
+12-26 12:07:33.049  1033  1033 D MediaPlayerList: onActiveSessionsChanged: controller: pl.trener.nawodzie
+12-26 12:07:33.061  1033  1033 I MediaPlayerList: Adding wrapped media player: pl.trener.nawodzie at key: 2
+12-26 12:07:33.062   844  1190 D vol.VolumeDialogControl: No routing session for pl.trener.nawodzie
+12-26 12:07:33.062   844  1190 D vol.VolumeDialogControl: No routing session for pl.trener.nawodzie
+12-26 12:07:33.065   844  1190 D vol.VolumeDialogControl: No routing session for pl.trener.nawodzie
+12-26 12:07:33.121   518   518 D MediaSessionService: Media button session is changed to pl.trener.nawodzie/TrenerNaWodzie (userId=0)
+12-26 12:07:33.136  1033  1033 D MediaPlayerList: onActiveSessionsChanged: controller: pl.trener.nawodzie
+12-26 12:07:33.137   844  1190 D vol.VolumeDialogControl: No routing session for pl.trener.nawodzie
+12-26 12:07:33.138   844  1190 D vol.VolumeDialogControl: No routing session for pl.trener.nawodzie
+12-26 12:07:33.169  1033  1033 I MediaPlayerList: onMediaKeyEventSessionChanged: token=pl.trener.nawodzie
+12-26 12:07:33.183   518  2297 D CoreBackPreview: Window{10d4e14 u0 pl.trener.nawodzie/pl.trener.nawodzie.CoachActivity}: Setting back callback OnBackInvokedCallbackInfo{mCallback=android.window.IOnBackInvokedCallback$Stub$Proxy@2c8d9fe, mPriority=0, mIsAnimationCallback=false}
+12-26 12:07:33.194  1033  1033 D MediaPlayerList: setActivePlayer(): setting player to pl.trener.nawodzie
+12-26 12:07:33.239   518  2357 I MediaSessionService: tempAllowlistTargetPkgIfPossible callingPackage:com.google.android.bluetooth targetPackage:pl.trener.nawodzie reason:MediaSessionRecord:android.support.v4.media.session.command.GET_EXTRA_BINDER [WIU] [FGS]
+12-26 12:07:33.259  1033  1033 I MediaPlayerList: onMediaKeyEventSessionChanged: token=pl.trener.nawodzie
+12-26 12:07:33.260  1033  1033 D MediaPlayerList: setActivePlayer(): setting player to pl.trener.nawodzie
+12-26 12:07:33.293  1033  1033 D MediaPlayerList: onActiveSessionsChanged: controller: pl.trener.nawodzie
+12-26 12:07:33.586   844   879 V WindowManagerShell: onTransitionReady android.os.BinderProxy@66254b: {id=12 t=OPEN f=0x0 trk=0 r=[0@Point(0, 0)] c=[{null m=OPEN f=FILLS_TASK leash=Surface(name=ActivityRecord{f149552 u0 pl.trener.nawodzie/.CoachActivity)/@0xf0921ce sb=Rect(0, 0 - 0, 0) eb=Rect(0, 0 - 1080, 2340) d=-1->0 r=-1->0:-1},{null m=TO_BACK f=FILLS_TASK leash=Surface(name=ActivityRecord{3c2a45c u0 pl.trener.nawodzie/.MainActivity)/@0x28458ef sb=Rect(0, 0 - 1080, 2340) eb=Rect(0, 0 - 1080, 2340) d=0}]}
+12-26 12:07:33.586   844   879 V WindowManagerShell: Transition doesn't have explicit remote, search filters for match for {id=12 t=OPEN f=0x0 trk=0 r=[0@Point(0, 0)] c=[{null m=OPEN f=FILLS_TASK leash=Surface(name=ActivityRecord{f149552 u0 pl.trener.nawodzie/.CoachActivity)/@0xf0921ce sb=Rect(0, 0 - 0, 0) eb=Rect(0, 0 - 1080, 2340) d=-1->0 r=-1->0:-1},{null m=TO_BACK f=FILLS_TASK leash=Surface(name=ActivityRecord{3c2a45c u0 pl.trener.nawodzie/.MainActivity)/@0x28458ef sb=Rect(0, 0 - 1080, 2340) eb=Rect(0, 0 - 1080, 2340) d=0}]}
+12-26 12:07:33.587   844   879 V WindowManagerShell: start default transition animation, info = {id=12 t=OPEN f=0x0 trk=0 r=[0@Point(0, 0)] c=[{null m=OPEN f=FILLS_TASK leash=Surface(name=ActivityRecord{f149552 u0 pl.trener.nawodzie/.CoachActivity)/@0xf0921ce sb=Rect(0, 0 - 0, 0) eb=Rect(0, 0 - 1080, 2340) d=-1->0 r=-1->0:-1},{null m=TO_BACK f=FILLS_TASK leash=Surface(name=ActivityRecord{3c2a45c u0 pl.trener.nawodzie/.MainActivity)/@0x28458ef sb=Rect(0, 0 - 1080, 2340) eb=Rect(0, 0 - 1080, 2340) d=0}]}
+12-26 12:07:33.740   518   537 I ActivityTaskManager: Displayed pl.trener.nawodzie/.CoachActivity for user 0: +625ms
+12-26 12:07:33.740   518   537 V WindowManager: Sent Transition #12 createdAt=12-26 12:07:32.862 via request=TransitionRequestInfo { type = OPEN, triggerTask = TaskInfo{userId=0 taskId=8 displayId=0 isRunning=true baseIntent=Intent { flg=0x10000000 cmp=pl.trener.nawodzie/.MainActivity } baseActivity=ComponentInfo{pl.trener.nawodzie/pl.trener.nawodzie.MainActivity} topActivity=ComponentInfo{pl.trener.nawodzie/pl.trener.nawodzie.CoachActivity} origActivity=null realActivity=ComponentInfo{pl.trener.nawodzie/pl.trener.nawodzie.MainActivity} numActivities=2 lastActiveTime=117292 supportsMultiWindow=true resizeMode=1 isResizeable=true minWidth=-1 minHeight=-1 defaultMinSize=220 token=WCT{RemoteToken{527c3ea Task{31c3365 #8 type=standard A=10192:pl.trener.nawodzie}}} topActivityType=1 pictureInPictureParams=null shouldDockBigOverlays=false launchIntoPipHostTaskId=-1 lastParentTaskIdBeforePip=-1 displayCutoutSafeInsets=Rect(0, 133 - 0, 0) topActivityInfo=ActivityInfo{f3f100c pl.trener.nawodzie.CoachActivity} launchCookies=[] positionInParent=Point(0, 0) parentTaskId=-1 isFocused=true isVisible=true isVisibleRequested=true isSleeping=false topActivityInSizeCompat=false topActivityEligibleForLetterboxEducation= false topActivityLetterboxed= false isFromDoubleTap= false topActivityLetterboxVerticalPosition= -1 topActivityLetterboxHorizontalPosition= -1 topActivityLetterboxWidth=-1 topActivityLetterboxHeight=-1 locusId=null displayAreaFeatureId=1 cameraCompatControlState=hidden}, remoteTransition = null, displayChange = null }
+12-26 12:07:33.757   518   537 V WindowManager:     info={id=12 t=OPEN f=0x0 trk=0 r=[0@Point(0, 0)] c=[{null m=OPEN f=FILLS_TASK leash=Surface(name=ActivityRecord{f149552 u0 pl.trener.nawodzie/.CoachActivity)/@0x82a6444 sb=Rect(0, 0 - 0, 0) eb=Rect(0, 0 - 1080, 2340) d=-1->0 r=-1->0:-1},{null m=TO_BACK f=FILLS_TASK leash=Surface(name=ActivityRecord{3c2a45c u0 pl.trener.nawodzie/.MainActivity)/@0xc5fa157 sb=Rect(0, 0 - 1080, 2340) eb=Rect(0, 0 - 1080, 2340) d=0}]}
+12-26 12:07:33.863   518   911 I MediaFocusControl: requestAudioFocus() from uid/pid 10192/5018 AA=USAGE_VOICE_COMMUNICATION/CONTENT_TYPE_SPEECH clientId=android.media.AudioManager@c903291pl.trener.nawodzie.AudioRouter$$ExternalSyntheticLambda6@5f3e5f6 callingPack=pl.trener.nawodzie req=1 flags=0x0 sdk=34
+12-26 12:07:34.414   518  2444 I ImeTracker: pl.trener.nawodzie:1be37c38: onRequestHide at ORIGIN_SERVER_HIDE_INPUT reason HIDE_UNSPECIFIED_WINDOW
+12-26 12:07:34.414   518  2444 I ImeTracker: pl.trener.nawodzie:1be37c38: onCancelled at PHASE_SERVER_SHOULD_HIDE
+12-26 12:07:34.417  1587  1587 I GoogleInputMethodService: GoogleInputMethodService.onStartInput():1877 onStartInput(EditorInfo{inputType=0x0(NULL) imeOptions=0x0 privateImeOptions=null actionName=UNSPECIFIED actionLabel=null actionId=0 initialSelStart=-1 initialSelEnd=-1 initialCapsMode=0x0 hintText=null label=null packageName=pl.trener.nawodzie fieldId=0 fieldName=null extras=null}, false)
+12-26 12:07:37.090   518  2297 W NotificationService: Toast already killed. pkg=pl.trener.nawodzie token=android.os.BinderProxy@306de15
+12-26 12:07:39.340   463  3178 I CameraService: CameraService::connect call (PID 5018 "pl.trener.nawodzie", camera ID 10) and Camera API version 2
+12-26 12:07:39.366   463  3178 I Camera2ClientBase: Camera 10: Opened. Client: pl.trener.nawodzie (PID 5018, UID 10192)
+12-26 12:07:43.222  5018  5027 I trener.nawodzie: Background concurrent copying GC freed 10802(1123KB) AllocSpace objects, 67(1340KB) LOS objects, 49% free, 6065KB/11MB, paused 17us,13us total 176.400ms
+12-26 12:07:44.897  5888  5888 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 12:07:44.903  5888  5888 I AndroidRuntime: Using default boot image
+12-26 12:07:44.908  5888  5888 I AndroidRuntime: Leaving lock profiling enabled
+12-26 12:07:45.147  5888  5888 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-26 12:07:45.896  1058  4333 W libc    : Access denied finding property "ro.vendor.aware_available"
+12-26 12:07:46.248  1058  4333 W libc    : Access denied finding property "ro.vendor.aware_available"
+12-26 12:07:46.310  1058  4968 W libc    : Access denied finding property "ro.vendor.aware_available"
+12-26 12:07:46.392  1058  4968 W libc    : Access denied finding property "ro.vendor.aware_available"
+12-26 12:07:46.470  1058  4333 W libc    : Access denied finding property "ro.vendor.aware_available"
+12-26 12:07:46.627  5888  5888 I AccessibilityNodeInfoDumper: Skipping invisible child: android.view.accessibility.AccessibilityNodeInfo@1afc3; boundsInParent: Rect(0, 0 - 1080, 1920); boundsInScreen: Rect(0, 210 - 1080, 2130); boundsInWindow: Rect(0, 210 - 1080, 2130); packageName: pl.trener.nawodzie; className: android.view.View; text: null; error: null; maxTextLength: -1; stateDescription: null; contentDescription: null; tooltipText: null; containerTitle: null; viewIdResName: null; uniqueId: null; checkable: false; checked: false; focusable: false; focused: false; selected: false; clickable: false; longClickable: false; contextClickable: false; enabled: true; password: false; scrollable: false; importantForAccessibility: false; visible: false; actions: [AccessibilityAction: ACTION_SELECT - null, AccessibilityAction: ACTION_CLEAR_SELECTION - null, AccessibilityAction: ACTION_ACCESSIBILITY_FOCUS - null, AccessibilityAction: ACTION_SHOW_ON_SCREEN - null]; isTextSelectable: false
+12-26 12:07:46.705  5888  5888 D AndroidRuntime: Shutting down VM
+12-26 12:07:46.883  1058  4333 W libc    : Access denied finding property "ro.vendor.aware_available"
+12-26 12:07:46.953  1058  4333 W libc    : Access denied finding property "ro.vendor.aware_available"
+12-26 12:07:47.106  1058  4333 W libc    : Access denied finding property "ro.vendor.aware_available"
+12-26 12:07:47.993  1058  4968 W libc    : Access denied finding property "ro.vendor.aware_available"
+12-26 12:07:49.057  1058  4968 W libc    : Access denied finding property "ro.vendor.aware_available"
+12-26 12:07:49.118  1058  4968 W libc    : Access denied finding property "ro.vendor.aware_available"
+12-26 12:07:49.524  1058  4968 W libc    : Access denied finding property "ro.vendor.aware_available"
+12-26 12:07:49.774  1058  4968 W libc    : Access denied finding property "ro.vendor.aware_available"
+12-26 12:07:50.542   518   914 W NotificationService: Toast already killed. pkg=pl.trener.nawodzie token=android.os.BinderProxy@b3c51de
+12-26 12:07:51.626  5018  5018 E FrameTracker: force finish cuj, time out: J<IME_INSETS_ANIMATION::1@0@pl.trener.nawodzie>
+12-26 12:07:54.462  5018  5027 I trener.nawodzie: Background young concurrent copying GC freed 38473(3069KB) AllocSpace objects, 134(2680KB) LOS objects, 46% free, 6504KB/11MB, paused 23us,45us total 854.930ms
+12-26 12:08:05.982  5018  5027 I trener.nawodzie: Background concurrent copying GC freed 48486(3430KB) AllocSpace objects, 136(2720KB) LOS objects, 49% free, 6327KB/12MB, paused 43us,16us total 1.891s
+12-26 12:08:06.399  6080  6080 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 12:08:06.421  6080  6080 I AndroidRuntime: Using default boot image
+12-26 12:08:06.421  6080  6080 I AndroidRuntime: Leaving lock profiling enabled
+12-26 12:08:06.758  6080  6080 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-26 12:08:08.299  6080  6080 I AccessibilityNodeInfoDumper: Skipping invisible child: android.view.accessibility.AccessibilityNodeInfo@1afd2; boundsInParent: Rect(0, 0 - 1080, 1920); boundsInScreen: Rect(0, 210 - 1080, 2130); boundsInWindow: Rect(0, 210 - 1080, 2130); packageName: pl.trener.nawodzie; className: android.view.View; text: null; error: null; maxTextLength: -1; stateDescription: null; contentDescription: null; tooltipText: null; containerTitle: null; viewIdResName: null; uniqueId: null; checkable: false; checked: false; focusable: false; focused: false; selected: false; clickable: false; longClickable: false; contextClickable: false; enabled: true; password: false; scrollable: false; importantForAccessibility: false; visible: false; actions: [AccessibilityAction: ACTION_SELECT - null, AccessibilityAction: ACTION_CLEAR_SELECTION - null, AccessibilityAction: ACTION_ACCESSIBILITY_FOCUS - null, AccessibilityAction: ACTION_SHOW_ON_SCREEN - null]; isTextSelectable: false
+12-26 12:08:08.300  6080  6080 I AccessibilityNodeInfoDumper: Skipping invisible child: android.view.accessibility.AccessibilityNodeInfo@1994c; boundsInParent: Rect(0, 0 - 0, 0); boundsInScreen: Rect(540, 453 - 540, 453); boundsInWindow: Rect(540, 453 - 540, 453); packageName: pl.trener.nawodzie; className: android.widget.LinearLayout; text: null; error: null; maxTextLength: -1; stateDescription: null; contentDescription: null; tooltipText: null; containerTitle: null; viewIdResName: null; uniqueId: null; checkable: false; checked: false; focusable: false; focused: false; selected: false; clickable: false; longClickable: false; contextClickable: false; enabled: true; password: false; scrollable: false; importantForAccessibility: false; visible: false; actions: [AccessibilityAction: ACTION_SELECT - null, AccessibilityAction: ACTION_CLEAR_SELECTION - null, AccessibilityAction: ACTION_ACCESSIBILITY_FOCUS - null, AccessibilityAction: ACTION_SHOW_ON_SCREEN - null]; isTextSelectable: false
+12-26 12:08:08.423  6080  6080 D AndroidRuntime: Shutting down VM
+12-26 12:08:09.636   518  1006 I ActivityTaskManager: START u0 {cmp=pl.trener.nawodzie/.SettingsActivity (has extras)} with LAUNCH_MULTIPLE from uid 10192 (BAL_ALLOW_VISIBLE_WINDOW) result code=0
+12-26 12:08:09.639   844   879 V WindowManagerShell: Transition requested: android.os.BinderProxy@4aef826 TransitionRequestInfo { type = OPEN, triggerTask = TaskInfo{userId=0 taskId=8 displayId=0 isRunning=true baseIntent=Intent { flg=0x10000000 cmp=pl.trener.nawodzie/.MainActivity } baseActivity=ComponentInfo{pl.trener.nawodzie/pl.trener.nawodzie.MainActivity} topActivity=ComponentInfo{pl.trener.nawodzie/pl.trener.nawodzie.SettingsActivity} origActivity=null realActivity=ComponentInfo{pl.trener.nawodzie/pl.trener.nawodzie.MainActivity} numActivities=3 lastActiveTime=154057 supportsMultiWindow=true resizeMode=1 isResizeable=true minWidth=-1 minHeight=-1 defaultMinSize=220 token=WCT{android.window.IWindowContainerToken$Stub$Proxy@17f6c67} topActivityType=1 pictureInPictureParams=null shouldDockBigOverlays=false launchIntoPipHostTaskId=-1 lastParentTaskIdBeforePip=-1 displayCutoutSafeInsets=null topActivityInfo=ActivityInfo{4f2ba14 pl.trener.nawodzie.SettingsActivity} launchCookies=[] positionInParent=Point(0, 0) parentTaskId=-1 isFocused=true isVisible=true isVisibleRequested=true isSleeping=false topActivityInSizeCompat=false topActivityEligibleForLetterboxEducation= false topActivityLetterboxed= false isFromDoubleTap= false topActivityLetterboxVerticalPosition= -1 topActivityLetterboxHorizontalPosition= -1 topActivityLetterboxWidth=-1 topActivityLetterboxHeight=-1 locusId=null displayAreaFeatureId=1 cameraCompatControlState=hidden}, remoteTransition = null, displayChange = null }
+12-26 12:08:09.888  3312  6062 W libc    : Access denied finding property "persist.adb.tls_server.enable"
+12-26 12:08:09.898  3312  6062 W libc    : Access denied finding property "service.adb.tls.port"
+12-26 12:08:10.283   518  1977 D CoreBackPreview: Window{f4c46ce u0 pl.trener.nawodzie/pl.trener.nawodzie.SettingsActivity}: Setting back callback OnBackInvokedCallbackInfo{mCallback=android.window.IOnBackInvokedCallback$Stub$Proxy@97661a6, mPriority=0, mIsAnimationCallback=false}
+12-26 12:08:10.577   518   537 I ActivityTaskManager: Displayed pl.trener.nawodzie/.SettingsActivity for user 0: +944ms
+12-26 12:08:10.577   518   537 V WindowManager: Sent Transition #13 createdAt=12-26 12:08:09.615 via request=TransitionRequestInfo { type = OPEN, triggerTask = TaskInfo{userId=0 taskId=8 displayId=0 isRunning=true baseIntent=Intent { flg=0x10000000 cmp=pl.trener.nawodzie/.MainActivity } baseActivity=ComponentInfo{pl.trener.nawodzie/pl.trener.nawodzie.MainActivity} topActivity=ComponentInfo{pl.trener.nawodzie/pl.trener.nawodzie.SettingsActivity} origActivity=null realActivity=ComponentInfo{pl.trener.nawodzie/pl.trener.nawodzie.MainActivity} numActivities=3 lastActiveTime=154057 supportsMultiWindow=true resizeMode=1 isResizeable=true minWidth=-1 minHeight=-1 defaultMinSize=220 token=WCT{RemoteToken{527c3ea Task{31c3365 #8 type=standard A=10192:pl.trener.nawodzie}}} topActivityType=1 pictureInPictureParams=null shouldDockBigOverlays=false launchIntoPipHostTaskId=-1 lastParentTaskIdBeforePip=-1 displayCutoutSafeInsets=null topActivityInfo=ActivityInfo{f07beb7 pl.trener.nawodzie.SettingsActivity} launchCookies=[] positionInParent=Point(0, 0) parentTaskId=-1 isFocused=true isVisible=true isVisibleRequested=true isSleeping=false topActivityInSizeCompat=false topActivityEligibleForLetterboxEducation= false topActivityLetterboxed= false isFromDoubleTap= false topActivityLetterboxVerticalPosition= -1 topActivityLetterboxHorizontalPosition= -1 topActivityLetterboxWidth=-1 topActivityLetterboxHeight=-1 locusId=null displayAreaFeatureId=1 cameraCompatControlState=hidden}, remoteTransition = null, displayChange = null }
+12-26 12:08:10.577   518   537 V WindowManager:     info={id=13 t=OPEN f=0x0 trk=0 r=[0@Point(0, 0)] c=[{null m=OPEN f=FILLS_TASK leash=Surface(name=ActivityRecord{816ba2a u0 pl.trener.nawodzie/.SettingsActivity)/@0x4f6c551 sb=Rect(0, 0 - 0, 0) eb=Rect(0, 0 - 1080, 2340) d=-1->0 r=-1->0:-1},{null m=TO_BACK f=FILLS_TASK leash=Surface(name=ActivityRecord{f149552 u0 pl.trener.nawodzie/.CoachActivity)/@0x82a6444 sb=Rect(0, 0 - 1080, 2340) eb=Rect(0, 0 - 1080, 2340) d=0}]}
+12-26 12:08:10.578   844   879 V WindowManagerShell: onTransitionReady android.os.BinderProxy@4aef826: {id=13 t=OPEN f=0x0 trk=0 r=[0@Point(0, 0)] c=[{null m=OPEN f=FILLS_TASK leash=Surface(name=ActivityRecord{816ba2a u0 pl.trener.nawodzie/.SettingsActivity)/@0x80270b2 sb=Rect(0, 0 - 0, 0) eb=Rect(0, 0 - 1080, 2340) d=-1->0 r=-1->0:-1},{null m=TO_BACK f=FILLS_TASK leash=Surface(name=ActivityRecord{f149552 u0 pl.trener.nawodzie/.CoachActivity)/@0x30c6803 sb=Rect(0, 0 - 1080, 2340) eb=Rect(0, 0 - 1080, 2340) d=0}]}
+12-26 12:08:10.609   844   879 V WindowManagerShell: Transition doesn't have explicit remote, search filters for match for {id=13 t=OPEN f=0x0 trk=0 r=[0@Point(0, 0)] c=[{null m=OPEN f=FILLS_TASK leash=Surface(name=ActivityRecord{816ba2a u0 pl.trener.nawodzie/.SettingsActivity)/@0x80270b2 sb=Rect(0, 0 - 0, 0) eb=Rect(0, 0 - 1080, 2340) d=-1->0 r=-1->0:-1},{null m=TO_BACK f=FILLS_TASK leash=Surface(name=ActivityRecord{f149552 u0 pl.trener.nawodzie/.CoachActivity)/@0x30c6803 sb=Rect(0, 0 - 1080, 2340) eb=Rect(0, 0 - 1080, 2340) d=0}]}
+12-26 12:08:10.609   844   879 V WindowManagerShell: start default transition animation, info = {id=13 t=OPEN f=0x0 trk=0 r=[0@Point(0, 0)] c=[{null m=OPEN f=FILLS_TASK leash=Surface(name=ActivityRecord{816ba2a u0 pl.trener.nawodzie/.SettingsActivity)/@0x80270b2 sb=Rect(0, 0 - 0, 0) eb=Rect(0, 0 - 1080, 2340) d=-1->0 r=-1->0:-1},{null m=TO_BACK f=FILLS_TASK leash=Surface(name=ActivityRecord{f149552 u0 pl.trener.nawodzie/.CoachActivity)/@0x30c6803 sb=Rect(0, 0 - 1080, 2340) eb=Rect(0, 0 - 1080, 2340) d=0}]}
+12-26 12:08:11.180   518  2293 I ImeTracker: pl.trener.nawodzie:678a7f61: onRequestHide at ORIGIN_SERVER_HIDE_INPUT reason HIDE_UNSPECIFIED_WINDOW
+12-26 12:08:11.180   518  2293 I ImeTracker: pl.trener.nawodzie:678a7f61: onCancelled at PHASE_SERVER_SHOULD_HIDE
+12-26 12:08:11.217  1587  1587 I GoogleInputMethodService: GoogleInputMethodService.onStartInput():1877 onStartInput(EditorInfo{inputType=0x0(NULL) imeOptions=0x0 privateImeOptions=null actionName=UNSPECIFIED actionLabel=null actionId=0 initialSelStart=-1 initialSelEnd=-1 initialCapsMode=0x0 hintText=null label=null packageName=pl.trener.nawodzie fieldId=0 fieldName=null extras=null}, false)
+12-26 12:08:12.892  6142  6142 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 12:08:12.902  6142  6142 I AndroidRuntime: Using default boot image
+12-26 12:08:12.902  6142  6142 I AndroidRuntime: Leaving lock profiling enabled
+12-26 12:08:13.151  6142  6142 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-26 12:08:14.283  6142  6142 D AndroidRuntime: Shutting down VM
+12-26 12:08:15.060  5533  5533 I ContentCaptureHelper: Setting logging level to DEBUG
+12-26 12:08:16.146  5018  5018 W CameraUseCaseAdapter: Unused effects: [pl.trener.nawodzie.StabEffect@5eab616, pl.trener.nawodzie.StabEffect@36e6b97]
+12-26 12:08:16.261  5018  5756 W MessageQueue: 	at pl.trener.nawodzie.StabProcessor.executor$lambda$1(StabEffect.kt:478)
+12-26 12:08:16.261  5018  5756 W MessageQueue: 	at pl.trener.nawodzie.StabProcessor.$r8$lambda$J1KIo43JflGs34h5pUkqGwiIEA4(Unknown Source:0)
+12-26 12:08:16.261  5018  5756 W MessageQueue: 	at pl.trener.nawodzie.StabProcessor$$ExternalSyntheticLambda1.execute(D8$$SyntheticClass:0)
+12-26 12:08:16.279  5018  5756 W MessageQueue: 	at pl.trener.nawodzie.StabProcessor.executor$lambda$1(StabEffect.kt:478)
+12-26 12:08:16.279  5018  5756 W MessageQueue: 	at pl.trener.nawodzie.StabProcessor.$r8$lambda$J1KIo43JflGs34h5pUkqGwiIEA4(Unknown Source:0)
+12-26 12:08:16.279  5018  5756 W MessageQueue: 	at pl.trener.nawodzie.StabProcessor$$ExternalSyntheticLambda1.execute(D8$$SyntheticClass:0)
+12-26 12:08:21.927  6313  6313 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 12:08:21.934  6313  6313 I AndroidRuntime: Using default boot image
+12-26 12:08:21.934  6313  6313 I AndroidRuntime: Leaving lock profiling enabled
+12-26 12:08:22.160  6313  6313 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-26 12:08:23.324  6313  6313 I AccessibilityNodeInfoDumper: Skipping invisible child: android.view.accessibility.AccessibilityNodeInfo@36ae4; boundsInParent: Rect(0, 0 - 810, 61); boundsInScreen: Rect(45, 133 - 855, 62); boundsInWindow: Rect(45, 133 - 855, 62); packageName: pl.trener.nawodzie; className: android.widget.TextView; text: Nagranie bez redukcji szumów systemu; error: null; maxTextLength: -1; stateDescription: null; contentDescription: null; tooltipText: null; containerTitle: null; viewIdResName: android:id/title; uniqueId: null; checkable: false; checked: false; focusable: false; focused: false; selected: false; clickable: false; longClickable: false; contextClickable: false; enabled: true; password: false; scrollable: false; importantForAccessibility: true; visible: false; actions: [AccessibilityAction: ACTION_SELECT - null, AccessibilityAction: ACTION_CLEAR_SELECTION - null, AccessibilityAction: ACTION_ACCESSIBILITY_FOCUS - null, AccessibilityAction: ACTION_NEXT_AT_MOVEMENT_GRANULARITY - null, AccessibilityAction: ACTION_PREVIOUS_AT_MOVEMENT_GRANULARITY - null, AccessibilityAction: ACTION_SET_SELECTION - null, AccessibilityAction: ACTION_SHOW_ON_SCREEN - null]; isTextSelectable: false
+12-26 12:08:23.383  6313  6313 D AndroidRuntime: Shutting down VM
+12-26 12:08:24.040  5268  6336 W libc    : Access denied finding property "ro.hardware.chipname"
+12-26 12:08:24.524   518  2444 D CoreBackPreview: Window{14e555a u0 pl.trener.nawodzie/pl.trener.nawodzie.SettingsActivity}: Setting back callback OnBackInvokedCallbackInfo{mCallback=android.window.IOnBackInvokedCallback$Stub$Proxy@a5a3f1, mPriority=0, mIsAnimationCallback=false}
+12-26 12:08:24.698  5018  5027 I trener.nawodzie: Background young concurrent copying GC freed 32923(2695KB) AllocSpace objects, 85(1700KB) LOS objects, 36% free, 8090KB/12MB, paused 23us,19us total 246.305ms
+12-26 12:08:27.177  6388  6388 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 12:08:27.184  6388  6388 I AndroidRuntime: Using default boot image
+12-26 12:08:27.184  6388  6388 I AndroidRuntime: Leaving lock profiling enabled
+12-26 12:08:27.327  6388  6388 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-26 12:08:28.369  6388  6388 D AndroidRuntime: Shutting down VM
+12-26 12:08:29.426   518  2317 D CoreBackPreview: Window{14e555a u0 pl.trener.nawodzie/pl.trener.nawodzie.SettingsActivity}: Setting back callback null
+12-26 12:08:29.496   518  2357 W InputManager-JNI: Input channel object '14e555a pl.trener.nawodzie/pl.trener.nawodzie.SettingsActivity (client)' was disposed without first being removed with the input manager!
+12-26 12:08:29.561   518  2342 I ImeTracker: pl.trener.nawodzie:2151a484: onRequestHide at ORIGIN_SERVER_HIDE_INPUT reason HIDE_SAME_WINDOW_FOCUSED_WITHOUT_EDITOR
+12-26 12:08:29.561   518  2342 I ImeTracker: pl.trener.nawodzie:2151a484: onCancelled at PHASE_SERVER_SHOULD_HIDE
+12-26 12:08:29.634  1587  1587 I GoogleInputMethodService: GoogleInputMethodService.onStartInput():1877 onStartInput(EditorInfo{inputType=0x0(NULL) imeOptions=0x0 privateImeOptions=null actionName=UNSPECIFIED actionLabel=null actionId=0 initialSelStart=-1 initialSelEnd=-1 initialCapsMode=0x0 hintText=null label=null packageName=pl.trener.nawodzie fieldId=0 fieldName=null extras=null}, false)
+12-26 12:08:30.173   463   498 I Camera2ClientBase: ~Camera2ClientBase: Client object's dtor for Camera Id 10 completed. Client was: pl.trener.nawodzie (PID 5018, UID 10192)
+12-26 12:08:30.755  6423  6423 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 12:08:30.761  6423  6423 I AndroidRuntime: Using default boot image
+12-26 12:08:30.761  6423  6423 I AndroidRuntime: Leaving lock profiling enabled
+12-26 12:08:30.897  6423  6423 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-26 12:08:31.769  3312  6439 W libc    : Access denied finding property "persist.adb.tls_server.enable"
+12-26 12:08:31.769  3312  6439 W libc    : Access denied finding property "service.adb.tls.port"
+12-26 12:08:31.963  6423  6423 I AccessibilityNodeInfoDumper: Skipping invisible child: android.view.accessibility.AccessibilityNodeInfo@36afe; boundsInParent: Rect(0, 0 - 810, 61); boundsInScreen: Rect(45, 133 - 855, 62); boundsInWindow: Rect(45, 133 - 855, 62); packageName: pl.trener.nawodzie; className: android.widget.TextView; text: Nagranie bez redukcji szumów systemu; error: null; maxTextLength: -1; stateDescription: null; contentDescription: null; tooltipText: null; containerTitle: null; viewIdResName: android:id/title; uniqueId: null; checkable: false; checked: false; focusable: false; focused: false; selected: false; clickable: false; longClickable: false; contextClickable: false; enabled: true; password: false; scrollable: false; importantForAccessibility: true; visible: false; actions: [AccessibilityAction: ACTION_SELECT - null, AccessibilityAction: ACTION_CLEAR_SELECTION - null, AccessibilityAction: ACTION_ACCESSIBILITY_FOCUS - null, AccessibilityAction: ACTION_NEXT_AT_MOVEMENT_GRANULARITY - null, AccessibilityAction: ACTION_PREVIOUS_AT_MOVEMENT_GRANULARITY - null, AccessibilityAction: ACTION_SET_SELECTION - null, AccessibilityAction: ACTION_SHOW_ON_SCREEN - null]; isTextSelectable: false
+12-26 12:08:31.976  6423  6423 D AndroidRuntime: Shutting down VM
+12-26 12:08:32.950   518  2358 D CoreBackPreview: Window{6713d7c u0 pl.trener.nawodzie/pl.trener.nawodzie.SettingsActivity}: Setting back callback OnBackInvokedCallbackInfo{mCallback=android.window.IOnBackInvokedCallback$Stub$Proxy@cb90e26, mPriority=0, mIsAnimationCallback=false}
+12-26 12:08:35.625  6510  6510 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 12:08:35.631  6510  6510 I AndroidRuntime: Using default boot image
+12-26 12:08:35.631  6510  6510 I AndroidRuntime: Leaving lock profiling enabled
+12-26 12:08:35.798  6510  6510 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-26 12:08:36.972  6510  6510 D AndroidRuntime: Shutting down VM
+12-26 12:08:38.147   518   911 D CoreBackPreview: Window{6713d7c u0 pl.trener.nawodzie/pl.trener.nawodzie.SettingsActivity}: Setting back callback null
+12-26 12:08:38.148   518   532 W InputManager-JNI: Input channel object '6713d7c pl.trener.nawodzie/pl.trener.nawodzie.SettingsActivity (client)' was disposed without first being removed with the input manager!
+12-26 12:08:38.235   518  1103 I ImeTracker: pl.trener.nawodzie:22ff37f1: onRequestHide at ORIGIN_SERVER_HIDE_INPUT reason HIDE_SAME_WINDOW_FOCUSED_WITHOUT_EDITOR
+12-26 12:08:38.236   518  1103 I ImeTracker: pl.trener.nawodzie:22ff37f1: onCancelled at PHASE_SERVER_SHOULD_HIDE
+12-26 12:08:38.263  1587  1587 I GoogleInputMethodService: GoogleInputMethodService.onStartInput():1877 onStartInput(EditorInfo{inputType=0x0(NULL) imeOptions=0x0 privateImeOptions=null actionName=UNSPECIFIED actionLabel=null actionId=0 initialSelStart=-1 initialSelEnd=-1 initialCapsMode=0x0 hintText=null label=null packageName=pl.trener.nawodzie fieldId=0 fieldName=null extras=null}, false)
+12-26 12:08:40.562   518  2406 W NotificationService: Toast already killed. pkg=pl.trener.nawodzie token=android.os.BinderProxy@84e0137
+12-26 12:08:45.472  5018  5027 I trener.nawodzie: Background young concurrent copying GC freed 39883(3178KB) AllocSpace objects, 152(3232KB) LOS objects, 37% free, 8950KB/14MB, paused 38us,15us total 131.321ms
+12-26 12:08:48.947  6605  6605 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 12:08:48.961  6605  6605 I AndroidRuntime: Using default boot image
+12-26 12:08:48.961  6605  6605 I AndroidRuntime: Leaving lock profiling enabled
+12-26 12:08:49.237  6605  6605 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-26 12:08:50.538  6605  6605 I AccessibilityNodeInfoDumper: Skipping invisible child: android.view.accessibility.AccessibilityNodeInfo@36b1b; boundsInParent: Rect(0, 0 - 810, 61); boundsInScreen: Rect(45, 133 - 855, 62); boundsInWindow: Rect(45, 133 - 855, 62); packageName: pl.trener.nawodzie; className: android.widget.TextView; text: Nagranie bez redukcji szumów systemu; error: null; maxTextLength: -1; stateDescription: null; contentDescription: null; tooltipText: null; containerTitle: null; viewIdResName: android:id/title; uniqueId: null; checkable: false; checked: false; focusable: false; focused: false; selected: false; clickable: false; longClickable: false; contextClickable: false; enabled: true; password: false; scrollable: false; importantForAccessibility: true; visible: false; actions: [AccessibilityAction: ACTION_SELECT - null, AccessibilityAction: ACTION_CLEAR_SELECTION - null, AccessibilityAction: ACTION_ACCESSIBILITY_FOCUS - null, AccessibilityAction: ACTION_NEXT_AT_MOVEMENT_GRANULARITY - null, AccessibilityAction: ACTION_PREVIOUS_AT_MOVEMENT_GRANULARITY - null, AccessibilityAction: ACTION_SET_SELECTION - null, AccessibilityAction: ACTION_SHOW_ON_SCREEN - null]; isTextSelectable: false
+12-26 12:08:50.643  6605  6605 D AndroidRuntime: Shutting down VM
+12-26 12:08:51.889   844   879 V WindowManagerShell: Transition requested: android.os.BinderProxy@dd053d9 TransitionRequestInfo { type = OPEN, triggerTask = TaskInfo{userId=0 taskId=8 displayId=0 isRunning=true baseIntent=Intent { flg=0x10000000 cmp=pl.trener.nawodzie/.MainActivity } baseActivity=ComponentInfo{pl.trener.nawodzie/pl.trener.nawodzie.MainActivity} topActivity=ComponentInfo{com.google.android.documentsui/com.android.documentsui.picker.PickActivity} origActivity=null realActivity=ComponentInfo{pl.trener.nawodzie/pl.trener.nawodzie.MainActivity} numActivities=4 lastActiveTime=196276 supportsMultiWindow=true resizeMode=1 isResizeable=true minWidth=-1 minHeight=-1 defaultMinSize=220 token=WCT{android.window.IWindowContainerToken$Stub$Proxy@e16019e} topActivityType=1 pictureInPictureParams=null shouldDockBigOverlays=false launchIntoPipHostTaskId=-1 lastParentTaskIdBeforePip=-1 displayCutoutSafeInsets=Rect(0, 133 - 0, 0) topActivityInfo=ActivityInfo{211047f com.android.documentsui.picker.PickActivity} launchCookies=[] positionInParent=Point(0, 0) parentTaskId=-1 isFocused=true isVisible=true isVisibleRequested=true isSleeping=false topActivityInSizeCompat=false topActivityEligibleForLetterboxEducation= false topActivityLetterboxed= false isFromDoubleTap= false topActivityLetterboxVerticalPosition= -1 topActivityLetterboxHorizontalPosition= -1 topActivityLetterboxWidth=-1 topActivityLetterboxHeight=-1 locusId=null displayAreaFeatureId=1 cameraCompatControlState=hidden}, remoteTransition = null, displayChange = null }
+12-26 12:08:54.332   844   879 V WindowManagerShell: onTransitionReady android.os.BinderProxy@dd053d9: {id=14 t=OPEN f=0x0 trk=0 r=[0@Point(0, 0)] c=[{null m=OPEN f=FILLS_TASK leash=Surface(name=ActivityRecord{1dcc24c u0 com.google.android.documentsui/com.android.documentsui.picker.PickActivity)/@0x6e0e549 sb=Rect(0, 0 - 0, 0) eb=Rect(0, 0 - 1080, 2340) d=-1->0 r=-1->0:-1},{null m=TO_BACK f=FILLS_TASK leash=Surface(name=ActivityRecord{816ba2a u0 pl.trener.nawodzie/.SettingsActivity)/@0x3140e4e sb=Rect(0, 0 - 1080, 2340) eb=Rect(0, 0 - 1080, 2340) d=0}]}
+12-26 12:08:54.340   844   879 V WindowManagerShell: Transition doesn't have explicit remote, search filters for match for {id=14 t=OPEN f=0x0 trk=0 r=[0@Point(0, 0)] c=[{null m=OPEN f=FILLS_TASK leash=Surface(name=ActivityRecord{1dcc24c u0 com.google.android.documentsui/com.android.documentsui.picker.PickActivity)/@0x6e0e549 sb=Rect(0, 0 - 0, 0) eb=Rect(0, 0 - 1080, 2340) d=-1->0 r=-1->0:-1},{null m=TO_BACK f=FILLS_TASK leash=Surface(name=ActivityRecord{816ba2a u0 pl.trener.nawodzie/.SettingsActivity)/@0x3140e4e sb=Rect(0, 0 - 1080, 2340) eb=Rect(0, 0 - 1080, 2340) d=0}]}
+12-26 12:08:54.375   844   879 V WindowManagerShell: start default transition animation, info = {id=14 t=OPEN f=0x0 trk=0 r=[0@Point(0, 0)] c=[{null m=OPEN f=FILLS_TASK leash=Surface(name=ActivityRecord{1dcc24c u0 com.google.android.documentsui/com.android.documentsui.picker.PickActivity)/@0x6e0e549 sb=Rect(0, 0 - 0, 0) eb=Rect(0, 0 - 1080, 2340) d=-1->0 r=-1->0:-1},{null m=TO_BACK f=FILLS_TASK leash=Surface(name=ActivityRecord{816ba2a u0 pl.trener.nawodzie/.SettingsActivity)/@0x3140e4e sb=Rect(0, 0 - 1080, 2340) eb=Rect(0, 0 - 1080, 2340) d=0}]}
+12-26 12:08:54.378  6742  6742 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 12:08:54.410  6742  6742 I AndroidRuntime: Using default boot image
+12-26 12:08:54.410  6742  6742 I AndroidRuntime: Leaving lock profiling enabled
+12-26 12:08:55.221  6742  6742 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-26 12:08:55.232   518   537 V WindowManager: Sent Transition #14 createdAt=12-26 12:08:51.838 via request=TransitionRequestInfo { type = OPEN, triggerTask = TaskInfo{userId=0 taskId=8 displayId=0 isRunning=true baseIntent=Intent { flg=0x10000000 cmp=pl.trener.nawodzie/.MainActivity } baseActivity=ComponentInfo{pl.trener.nawodzie/pl.trener.nawodzie.MainActivity} topActivity=ComponentInfo{com.google.android.documentsui/com.android.documentsui.picker.PickActivity} origActivity=null realActivity=ComponentInfo{pl.trener.nawodzie/pl.trener.nawodzie.MainActivity} numActivities=4 lastActiveTime=196276 supportsMultiWindow=true resizeMode=1 isResizeable=true minWidth=-1 minHeight=-1 defaultMinSize=220 token=WCT{RemoteToken{527c3ea Task{31c3365 #8 type=standard A=10192:pl.trener.nawodzie}}} topActivityType=1 pictureInPictureParams=null shouldDockBigOverlays=false launchIntoPipHostTaskId=-1 lastParentTaskIdBeforePip=-1 displayCutoutSafeInsets=Rect(0, 133 - 0, 0) topActivityInfo=ActivityInfo{e57bab1 com.android.documentsui.picker.PickActivity} launchCookies=[] positionInParent=Point(0, 0) parentTaskId=-1 isFocused=true isVisible=true isVisibleRequested=true isSleeping=false topActivityInSizeCompat=false topActivityEligibleForLetterboxEducation= false topActivityLetterboxed= false isFromDoubleTap= false topActivityLetterboxVerticalPosition= -1 topActivityLetterboxHorizontalPosition= -1 topActivityLetterboxWidth=-1 topActivityLetterboxHeight=-1 locusId=null displayAreaFeatureId=1 cameraCompatControlState=hidden}, remoteTransition = null, displayChange = null }
+12-26 12:08:55.232   518   537 V WindowManager:     info={id=14 t=OPEN f=0x0 trk=0 r=[0@Point(0, 0)] c=[{null m=OPEN f=FILLS_TASK leash=Surface(name=ActivityRecord{1dcc24c u0 com.google.android.documentsui/com.android.documentsui.picker.PickActivity)/@0xc34653f sb=Rect(0, 0 - 0, 0) eb=Rect(0, 0 - 1080, 2340) d=-1->0 r=-1->0:-1},{null m=TO_BACK f=FILLS_TASK leash=Surface(name=ActivityRecord{816ba2a u0 pl.trener.nawodzie/.SettingsActivity)/@0x4f6c551 sb=Rect(0, 0 - 1080, 2340) eb=Rect(0, 0 - 1080, 2340) d=0}]}
+12-26 12:08:56.559  6742  6742 D AndroidRuntime: Shutting down VM
+12-26 12:08:56.689  5018  5027 I trener.nawodzie: Background young concurrent copying GC freed 29942(2852KB) AllocSpace objects, 160(3200KB) LOS objects, 44% free, 7965KB/14MB, paused 27us,16us total 661.900ms
+12-26 12:09:00.046  6802  6802 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 12:09:00.077  6802  6802 I AndroidRuntime: Using default boot image
+12-26 12:09:00.077  6802  6802 I AndroidRuntime: Leaving lock profiling enabled
+12-26 12:09:00.494  6802  6802 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-26 12:09:02.030  6802  6802 D AndroidRuntime: Shutting down VM
+12-26 12:09:07.163  6855  6855 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 12:09:07.169  6855  6855 I AndroidRuntime: Using default boot image
+12-26 12:09:07.169  6855  6855 I AndroidRuntime: Leaving lock profiling enabled
+12-26 12:09:07.413  6855  6855 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-26 12:09:08.558  6855  6855 D AndroidRuntime: Shutting down VM
+12-26 12:09:11.591  5018  5027 I trener.nawodzie: Background concurrent copying GC freed 60214(4133KB) AllocSpace objects, 187(3740KB) LOS objects, 49% free, 7124KB/13MB, paused 23us,21us total 263.150ms
+12-26 12:09:13.994  6937  6937 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 12:09:14.010  6937  6937 I AndroidRuntime: Using default boot image
+12-26 12:09:14.013  6937  6937 I AndroidRuntime: Leaving lock profiling enabled
+12-26 12:09:14.300  6937  6937 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-26 12:09:15.461  6937  6937 D AndroidRuntime: Shutting down VM
+12-26 12:09:21.175  6978  6978 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 12:09:21.184  6978  6978 I AndroidRuntime: Using default boot image
+12-26 12:09:21.184  6978  6978 I AndroidRuntime: Leaving lock profiling enabled
+12-26 12:09:21.525  6978  6978 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-26 12:09:22.660  6978  6978 D AndroidRuntime: Shutting down VM
+12-26 12:09:23.051  3312  6438 W libc    : Access denied finding property "persist.adb.tls_server.enable"
+12-26 12:09:23.051  3312  6438 W libc    : Access denied finding property "service.adb.tls.port"
+12-26 12:09:26.595  7027  7027 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 12:09:26.615  7027  7027 I AndroidRuntime: Using default boot image
+12-26 12:09:26.616  7027  7027 I AndroidRuntime: Leaving lock profiling enabled
+12-26 12:09:27.095  7027  7027 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-26 12:09:27.524  5018  5027 I trener.nawodzie: Background young concurrent copying GC freed 33440(3190KB) AllocSpace objects, 183(3660KB) LOS objects, 47% free, 7450KB/13MB, paused 15.178ms,20us total 505.163ms
+12-26 12:09:28.226  7027  7027 D AndroidRuntime: Shutting down VM
+12-26 12:09:29.509  3312  6999 W libc    : Access denied finding property "persist.adb.tls_server.enable"
+12-26 12:09:29.511  3312  6999 W libc    : Access denied finding property "service.adb.tls.port"
+12-26 12:09:34.979  7130  7130 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 12:09:34.984  7130  7130 I AndroidRuntime: Using default boot image
+12-26 12:09:34.984  7130  7130 I AndroidRuntime: Leaving lock profiling enabled
+12-26 12:09:35.122  7130  7130 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-26 12:09:36.235  7130  7130 D AndroidRuntime: Shutting down VM
+12-26 12:09:40.191  5018  5802 I trener.nawodzie: Waiting for a blocking GC NativeAlloc
+12-26 12:09:40.226  5018  5802 I trener.nawodzie: WaitForGcToComplete blocked NativeAlloc on NativeAlloc for 35.617ms
+12-26 12:09:40.479   518  2365 W NotificationService: Toast already killed. pkg=pl.trener.nawodzie token=android.os.BinderProxy@d7c2afc
+12-26 12:09:40.818  5018  7164 W libc    : Access denied finding property "ro.hardware.chipname"
+12-26 12:09:46.526  5018  5802 I trener.nawodzie: Waiting for a blocking GC NativeAlloc
+12-26 12:09:46.570  5018  5802 I trener.nawodzie: WaitForGcToComplete blocked NativeAlloc on NativeAlloc for 43.080ms
+12-26 12:09:47.166  5018  5802 I trener.nawodzie: Waiting for a blocking GC NativeAlloc
+12-26 12:09:47.232  5018  5802 I trener.nawodzie: WaitForGcToComplete blocked NativeAlloc on NativeAlloc for 65.904ms
+12-26 12:09:47.288  7196  7196 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 12:09:47.295  7196  7196 I AndroidRuntime: Using default boot image
+12-26 12:09:47.295  7196  7196 I AndroidRuntime: Leaving lock profiling enabled
+12-26 12:09:47.460  7196  7196 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-26 12:09:48.521  7196  7196 D AndroidRuntime: Shutting down VM
+12-26 12:09:59.572  7229  7229 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 12:09:59.577  7229  7229 I AndroidRuntime: Using default boot image
+12-26 12:09:59.577  7229  7229 I AndroidRuntime: Leaving lock profiling enabled
+12-26 12:09:59.703  7229  7229 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-26 12:10:00.780  7229  7229 D AndroidRuntime: Shutting down VM
+12-26 12:10:11.794  7255  7255 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 12:10:11.799  7255  7255 I AndroidRuntime: Using default boot image
+12-26 12:10:11.799  7255  7255 I AndroidRuntime: Leaving lock profiling enabled
+12-26 12:10:11.923  7255  7255 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-26 12:10:12.970  7255  7255 D AndroidRuntime: Shutting down VM
+12-26 12:10:24.006  7276  7276 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 12:10:24.011  7276  7276 I AndroidRuntime: Using default boot image
+12-26 12:10:24.016  7276  7276 I AndroidRuntime: Leaving lock profiling enabled
+12-26 12:10:24.132  7276  7276 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-26 12:10:25.174  7276  7276 D AndroidRuntime: Shutting down VM
+12-26 12:10:29.862  5018  7164 W Notes   : note
+12-26 12:10:29.862  5018  7164 W Notes   : java.lang.IllegalStateException: wybierz folder w Obsidianie (Ustawienia → Dźwięk i notatki)
+12-26 12:10:29.862  5018  7164 W Notes   : 	at pl.trener.nawodzie.NoteStore.process(NoteStore.kt:147)
+12-26 12:10:29.862  5018  7164 W Notes   : 	at pl.trener.nawodzie.NoteStore.kick$lambda$16(NoteStore.kt:110)
+12-26 12:10:29.862  5018  7164 W Notes   : 	at pl.trener.nawodzie.NoteStore.$r8$lambda$afyf0xo9Tz8QCBZXzXiwmMHRfGY(Unknown Source:0)
+12-26 12:10:29.862  5018  7164 W Notes   : 	at pl.trener.nawodzie.NoteStore$$ExternalSyntheticLambda2.run(D8$$SyntheticClass:0)
+12-26 12:10:29.862  5018  7164 W Notes   : 	at java.lang.Thread.run(Thread.java:1012)
+12-26 12:10:31.903  5018  5802 I trener.nawodzie: Waiting for a blocking GC NativeAlloc
+12-26 12:10:31.924  5018  5802 I trener.nawodzie: WaitForGcToComplete blocked NativeAlloc on NativeAlloc for 21.143ms
+12-26 12:10:32.206   518  2343 W NotificationService: Toast already killed. pkg=pl.trener.nawodzie token=android.os.BinderProxy@6bd65c4
+12-26 12:10:36.180  7302  7302 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 12:10:36.186  7302  7302 I AndroidRuntime: Using default boot image
+12-26 12:10:36.186  7302  7302 I AndroidRuntime: Leaving lock profiling enabled
+12-26 12:10:36.321  7302  7302 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-26 12:10:37.344  7302  7302 D AndroidRuntime: Shutting down VM
+12-26 12:10:37.482  5018  5751 I trener.nawodzie: Waiting for a blocking GC NativeAlloc
+12-26 12:10:37.500  5018  5751 I trener.nawodzie: WaitForGcToComplete blocked NativeAlloc on NativeAlloc for 18.429ms
+12-26 12:10:38.175  5018  5802 I trener.nawodzie: Waiting for a blocking GC NativeAlloc
+12-26 12:10:38.212  5018  5802 I trener.nawodzie: WaitForGcToComplete blocked NativeAlloc on NativeAlloc for 37.154ms
+12-26 12:10:43.807  5533  5533 I ContentCaptureHelper: Setting logging level to DEBUG
+12-26 12:10:48.366  7369  7369 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 12:10:48.373  7369  7369 I AndroidRuntime: Using default boot image
+12-26 12:10:48.373  7369  7369 I AndroidRuntime: Leaving lock profiling enabled
+12-26 12:10:48.507  7369  7369 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-26 12:10:49.551  7369  7369 D AndroidRuntime: Shutting down VM
+12-26 12:11:00.608  7388  7388 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 12:11:00.614  7388  7388 I AndroidRuntime: Using default boot image
+12-26 12:11:00.615  7388  7388 I AndroidRuntime: Leaving lock profiling enabled
+12-26 12:11:00.727  7388  7388 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-26 12:11:01.762  7388  7388 D AndroidRuntime: Shutting down VM
+12-26 12:11:12.777  7414  7414 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 12:11:12.783  7414  7414 I AndroidRuntime: Using default boot image
+12-26 12:11:12.783  7414  7414 I AndroidRuntime: Leaving lock profiling enabled
+12-26 12:11:12.917  7414  7414 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-26 12:11:13.948  7414  7414 D AndroidRuntime: Shutting down VM
+12-26 12:11:20.261  1692  1706 W MediaProvider: Ignoring mutation of date_expires from pl.trener.nawodzie
+12-26 12:11:20.347  1692  1706 W MediaProvider: Ignoring mutation of date_expires from pl.trener.nawodzie
+12-26 12:11:20.421  5018  7164 W Notes   : note
+12-26 12:11:20.421  5018  7164 W Notes   : java.lang.IllegalStateException: wybierz folder w Obsidianie (Ustawienia → Dźwięk i notatki)
+12-26 12:11:20.421  5018  7164 W Notes   : 	at pl.trener.nawodzie.NoteStore.process(NoteStore.kt:147)
+12-26 12:11:20.421  5018  7164 W Notes   : 	at pl.trener.nawodzie.NoteStore.kick$lambda$16(NoteStore.kt:110)
+12-26 12:11:20.421  5018  7164 W Notes   : 	at pl.trener.nawodzie.NoteStore.$r8$lambda$afyf0xo9Tz8QCBZXzXiwmMHRfGY(Unknown Source:0)
+12-26 12:11:20.421  5018  7164 W Notes   : 	at pl.trener.nawodzie.NoteStore$$ExternalSyntheticLambda2.run(D8$$SyntheticClass:0)
+12-26 12:11:20.421  5018  7164 W Notes   : 	at java.lang.Thread.run(Thread.java:1012)
+12-26 12:11:22.772   518  2409 W NotificationService: Toast already killed. pkg=pl.trener.nawodzie token=android.os.BinderProxy@6ce6709
+12-26 12:11:24.958  7451  7451 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 12:11:24.963  7451  7451 I AndroidRuntime: Using default boot image
+12-26 12:11:24.963  7451  7451 I AndroidRuntime: Leaving lock profiling enabled
+12-26 12:11:25.076  7451  7451 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-26 12:11:26.122  7451  7451 D AndroidRuntime: Shutting down VM
+12-26 12:11:37.095  7490  7490 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 12:11:37.100  7490  7490 I AndroidRuntime: Using default boot image
+12-26 12:11:37.100  7490  7490 I AndroidRuntime: Leaving lock profiling enabled
+12-26 12:11:37.219  7490  7490 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-26 12:11:38.254  7490  7490 D AndroidRuntime: Shutting down VM
+12-26 12:11:49.257  7511  7511 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 12:11:49.262  7511  7511 I AndroidRuntime: Using default boot image
+12-26 12:11:49.262  7511  7511 I AndroidRuntime: Leaving lock profiling enabled
+12-26 12:11:49.371  7511  7511 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-26 12:11:50.449  7511  7511 D AndroidRuntime: Shutting down VM
+12-26 12:12:01.449  7535  7535 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 12:12:01.454  7535  7535 I AndroidRuntime: Using default boot image
+12-26 12:12:01.454  7535  7535 I AndroidRuntime: Leaving lock profiling enabled
+12-26 12:12:01.562  7535  7535 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-26 12:12:02.614  7535  7535 D AndroidRuntime: Shutting down VM
+12-26 12:12:13.627  7554  7554 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 12:12:13.632  7554  7554 I AndroidRuntime: Using default boot image
+12-26 12:12:13.632  7554  7554 I AndroidRuntime: Leaving lock profiling enabled
+12-26 12:12:13.747  7554  7554 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-26 12:12:14.793  7554  7554 D AndroidRuntime: Shutting down VM
+12-26 12:12:17.045  3312  7578 W libc    : Access denied finding property "persist.adb.tls_server.enable"
+12-26 12:12:17.045  3312  7578 W libc    : Access denied finding property "service.adb.tls.port"
+12-26 12:12:25.771  7588  7588 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 12:12:25.777  7588  7588 I AndroidRuntime: Using default boot image
+12-26 12:12:25.777  7588  7588 I AndroidRuntime: Leaving lock profiling enabled
+12-26 12:12:25.892  7588  7588 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-26 12:12:26.919  7588  7588 D AndroidRuntime: Shutting down VM
+12-26 12:12:37.821  5018  5027 I trener.nawodzie: Background young concurrent copying GC freed 22206(2175KB) AllocSpace objects, 127(2604KB) LOS objects, 23% free, 10MB/14MB, paused 7.218ms,17us total 26.453ms
+12-26 12:12:37.885  7608  7608 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 12:12:37.890  7608  7608 I AndroidRuntime: Using default boot image
+12-26 12:12:37.890  7608  7608 I AndroidRuntime: Leaving lock profiling enabled
+12-26 12:12:37.994  7608  7608 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-26 12:12:39.063  7608  7608 D AndroidRuntime: Shutting down VM
+12-26 12:12:50.059  7630  7630 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 12:12:50.065  7630  7630 I AndroidRuntime: Using default boot image
+12-26 12:12:50.065  7630  7630 I AndroidRuntime: Leaving lock profiling enabled
+12-26 12:12:50.176  7630  7630 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-26 12:12:51.209  7630  7630 D AndroidRuntime: Shutting down VM
+12-26 12:13:02.179  7670  7670 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 12:13:02.184  7670  7670 I AndroidRuntime: Using default boot image
+12-26 12:13:02.184  7670  7670 I AndroidRuntime: Leaving lock profiling enabled
+12-26 12:13:02.300  7670  7670 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-26 12:13:03.323  7670  7670 D AndroidRuntime: Shutting down VM
+12-26 12:13:14.306  7690  7690 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 12:13:14.311  7690  7690 I AndroidRuntime: Using default boot image
+12-26 12:13:14.311  7690  7690 I AndroidRuntime: Leaving lock profiling enabled
+12-26 12:13:14.416  7690  7690 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-26 12:13:15.473  7690  7690 D AndroidRuntime: Shutting down VM
+12-26 12:13:26.450  7710  7710 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 12:13:26.455  7710  7710 I AndroidRuntime: Using default boot image
+12-26 12:13:26.455  7710  7710 I AndroidRuntime: Leaving lock profiling enabled
+12-26 12:13:26.567  7710  7710 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-26 12:13:27.596  7710  7710 D AndroidRuntime: Shutting down VM
+12-26 12:13:38.572  7732  7732 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 12:13:38.578  7732  7732 I AndroidRuntime: Using default boot image
+12-26 12:13:38.578  7732  7732 I AndroidRuntime: Leaving lock profiling enabled
+12-26 12:13:38.690  7732  7732 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-26 12:13:39.708  7732  7732 D AndroidRuntime: Shutting down VM
+12-26 12:13:50.686  7753  7753 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 12:13:50.692  7753  7753 I AndroidRuntime: Using default boot image
+12-26 12:13:50.692  7753  7753 I AndroidRuntime: Leaving lock profiling enabled
+12-26 12:13:50.809  7753  7753 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-26 12:13:51.867  7753  7753 D AndroidRuntime: Shutting down VM
+12-26 12:14:02.855  7774  7774 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 12:14:02.860  7774  7774 I AndroidRuntime: Using default boot image
+12-26 12:14:02.860  7774  7774 I AndroidRuntime: Leaving lock profiling enabled
+12-26 12:14:02.974  7774  7774 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-26 12:14:04.012  7774  7774 D AndroidRuntime: Shutting down VM
+12-26 12:14:14.990  7793  7793 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 12:14:14.995  7793  7793 I AndroidRuntime: Using default boot image
+12-26 12:14:14.995  7793  7793 I AndroidRuntime: Leaving lock profiling enabled
+12-26 12:14:15.109  7793  7793 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-26 12:14:16.165  7793  7793 D AndroidRuntime: Shutting down VM
+12-26 12:14:27.153  7812  7812 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 12:14:27.158  7812  7812 I AndroidRuntime: Using default boot image
+12-26 12:14:27.158  7812  7812 I AndroidRuntime: Leaving lock profiling enabled
+12-26 12:14:27.278  7812  7812 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-26 12:14:28.303  7812  7812 D AndroidRuntime: Shutting down VM
+12-26 12:14:39.338  7832  7832 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 12:14:39.344  7832  7832 I AndroidRuntime: Using default boot image
+12-26 12:14:39.344  7832  7832 I AndroidRuntime: Leaving lock profiling enabled
+12-26 12:14:39.461  7832  7832 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-26 12:14:40.527  7832  7832 D AndroidRuntime: Shutting down VM
+12-26 12:14:51.506  7868  7868 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 12:14:51.511  7868  7868 I AndroidRuntime: Using default boot image
+12-26 12:14:51.511  7868  7868 I AndroidRuntime: Leaving lock profiling enabled
+12-26 12:14:51.619  7868  7868 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-26 12:14:52.713  7868  7868 D AndroidRuntime: Shutting down VM
+12-26 12:15:03.699  7889  7889 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 12:15:03.704  7889  7889 I AndroidRuntime: Using default boot image
+12-26 12:15:03.704  7889  7889 I AndroidRuntime: Leaving lock profiling enabled
+12-26 12:15:03.809  7889  7889 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-26 12:15:04.838  7889  7889 D AndroidRuntime: Shutting down VM
+12-26 12:15:15.811  7908  7908 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 12:15:15.816  7908  7908 I AndroidRuntime: Using default boot image
+12-26 12:15:15.816  7908  7908 I AndroidRuntime: Leaving lock profiling enabled
+12-26 12:15:15.923  7908  7908 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-26 12:15:16.943  7908  7908 D AndroidRuntime: Shutting down VM
+12-26 12:15:27.925  7927  7927 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 12:15:27.930  7927  7927 I AndroidRuntime: Using default boot image
+12-26 12:15:27.931  7927  7927 I AndroidRuntime: Leaving lock profiling enabled
+12-26 12:15:28.045  7927  7927 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-26 12:15:29.095  7927  7927 D AndroidRuntime: Shutting down VM
+12-26 12:15:40.068  7946  7946 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 12:15:40.073  7946  7946 I AndroidRuntime: Using default boot image
+12-26 12:15:40.073  7946  7946 I AndroidRuntime: Leaving lock profiling enabled
+12-26 12:15:40.194  7946  7946 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-26 12:15:41.266  7946  7946 D AndroidRuntime: Shutting down VM
+12-26 12:15:52.254  7966  7966 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 12:15:52.259  7966  7966 I AndroidRuntime: Using default boot image
+12-26 12:15:52.259  7966  7966 I AndroidRuntime: Leaving lock profiling enabled
+12-26 12:15:52.367  7966  7966 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-26 12:15:53.388  7966  7966 D AndroidRuntime: Shutting down VM
+12-26 12:16:04.359  7985  7985 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 12:16:04.366  7985  7985 I AndroidRuntime: Using default boot image
+12-26 12:16:04.366  7985  7985 I AndroidRuntime: Leaving lock profiling enabled
+12-26 12:16:04.485  7985  7985 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-26 12:16:05.506  7985  7985 D AndroidRuntime: Shutting down VM
+12-26 12:16:15.782  1033  1033 D MediaPlayerList: onActiveSessionsChanged: controller: pl.trener.nawodzie
+12-26 12:16:15.782   844  1190 D vol.VolumeDialogControl: No routing session for pl.trener.nawodzie
+12-26 12:16:15.790   844  1190 D vol.VolumeDialogControl: No routing session for pl.trener.nawodzie
+12-26 12:16:15.808  1033  1033 D MediaPlayerList: onActiveSessionsChanged: controller: pl.trener.nawodzie
+12-26 12:16:16.460  8005  8005 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 12:16:16.464  8005  8005 I AndroidRuntime: Using default boot image
+12-26 12:16:16.464  8005  8005 I AndroidRuntime: Leaving lock profiling enabled
+12-26 12:16:16.568  8005  8005 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-26 12:16:17.600  8005  8005 D AndroidRuntime: Shutting down VM
+12-26 12:16:28.612  8052  8052 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 12:16:28.618  8052  8052 I AndroidRuntime: Using default boot image
+12-26 12:16:28.619  8052  8052 I AndroidRuntime: Leaving lock profiling enabled
+12-26 12:16:28.726  8052  8052 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-26 12:16:29.764  8052  8052 D AndroidRuntime: Shutting down VM
+12-26 12:16:40.734  8071  8071 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 12:16:40.739  8071  8071 I AndroidRuntime: Using default boot image
+12-26 12:16:40.739  8071  8071 I AndroidRuntime: Leaving lock profiling enabled
+12-26 12:16:40.839  8071  8071 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-26 12:16:41.862  8071  8071 D AndroidRuntime: Shutting down VM
+12-26 12:16:52.828  8091  8091 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 12:16:52.833  8091  8091 I AndroidRuntime: Using default boot image
+12-26 12:16:52.833  8091  8091 I AndroidRuntime: Leaving lock profiling enabled
+12-26 12:16:52.937  8091  8091 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-26 12:16:53.956  8091  8091 D AndroidRuntime: Shutting down VM
+12-26 12:17:04.906  8112  8112 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 12:17:04.911  8112  8112 I AndroidRuntime: Using default boot image
+12-26 12:17:04.911  8112  8112 I AndroidRuntime: Leaving lock profiling enabled
+12-26 12:17:05.009  8112  8112 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-26 12:17:06.073  8112  8112 D AndroidRuntime: Shutting down VM
+12-26 12:17:10.199  3312  5773 W libc    : Access denied finding property "persist.adb.tls_server.enable"
+12-26 12:17:10.199  3312  5773 W libc    : Access denied finding property "service.adb.tls.port"
+12-26 12:17:17.019  8143  8143 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 12:17:17.024  8143  8143 I AndroidRuntime: Using default boot image
+12-26 12:17:17.024  8143  8143 I AndroidRuntime: Leaving lock profiling enabled
+12-26 12:17:17.129  8143  8143 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-26 12:17:18.155  8143  8143 D AndroidRuntime: Shutting down VM
+12-26 12:17:29.101  8164  8164 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 12:17:29.105  8164  8164 I AndroidRuntime: Using default boot image
+12-26 12:17:29.105  8164  8164 I AndroidRuntime: Leaving lock profiling enabled
+12-26 12:17:29.207  8164  8164 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-26 12:17:30.231  8164  8164 D AndroidRuntime: Shutting down VM
+12-26 12:17:41.188  8183  8183 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 12:17:41.193  8183  8183 I AndroidRuntime: Using default boot image
+12-26 12:17:41.193  8183  8183 I AndroidRuntime: Leaving lock profiling enabled
+12-26 12:17:41.303  8183  8183 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-26 12:17:42.323  8183  8183 D AndroidRuntime: Shutting down VM
+12-26 12:17:53.266  8202  8202 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 12:17:53.270  8202  8202 I AndroidRuntime: Using default boot image
+12-26 12:17:53.270  8202  8202 I AndroidRuntime: Leaving lock profiling enabled
+12-26 12:17:53.369  8202  8202 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-26 12:17:54.388  8202  8202 D AndroidRuntime: Shutting down VM
+12-26 12:18:05.337  8222  8222 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 12:18:05.341  8222  8222 I AndroidRuntime: Using default boot image
+12-26 12:18:05.341  8222  8222 I AndroidRuntime: Leaving lock profiling enabled
+12-26 12:18:05.450  8222  8222 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-26 12:18:06.484  8222  8222 D AndroidRuntime: Shutting down VM
+12-26 12:18:17.458  8243  8243 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 12:18:17.462  8243  8243 I AndroidRuntime: Using default boot image
+12-26 12:18:17.462  8243  8243 I AndroidRuntime: Leaving lock profiling enabled
+12-26 12:18:17.570  8243  8243 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-26 12:18:18.638  8243  8243 D AndroidRuntime: Shutting down VM
+12-26 12:18:29.581  8264  8264 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 12:18:29.585  8264  8264 I AndroidRuntime: Using default boot image
+12-26 12:18:29.585  8264  8264 I AndroidRuntime: Leaving lock profiling enabled
+12-26 12:18:29.684  8264  8264 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-26 12:18:30.715  8264  8264 D AndroidRuntime: Shutting down VM
+12-26 12:18:41.994  8289  8289 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 12:18:41.999  8289  8289 I AndroidRuntime: Using default boot image
+12-26 12:18:41.999  8289  8289 I AndroidRuntime: Leaving lock profiling enabled
+12-26 12:18:42.115  8289  8289 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-26 12:18:43.142  8289  8289 D AndroidRuntime: Shutting down VM
+12-26 12:18:44.098  8308  8308 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 12:18:44.102  8308  8308 I AndroidRuntime: Using default boot image
+12-26 12:18:44.102  8308  8308 I AndroidRuntime: Leaving lock profiling enabled
+12-26 12:18:44.201  8308  8308 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-26 12:18:45.228  8308  8308 D AndroidRuntime: Shutting down VM
