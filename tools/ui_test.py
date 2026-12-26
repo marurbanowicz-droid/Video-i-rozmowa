@@ -28,9 +28,10 @@ def tap(q,long=False,wait=1.2):
     print('!! brak',q,[ (t,d) for t,d,_ in nodes() if t or d][:40],flush=True); return False
 def swipe(x1,y1,x2,y2,ms=250,wait=0): sh('input','swipe',*map(str,(x1,y1,x2,y2,ms))); time.sleep(wait)
 sh('settings','put','system','accelerometer_rotation','0'); sh('settings','put','global','heads_up_notifications_enabled','0')
+sh('settings','put','secure','immersive_mode_confirmations','confirmed')
 sh('dumpsys','deviceidle','whitelist','+'+PK)
 sh('am','start','-n',PK+'/.MainActivity'); time.sleep(6); shot('00-start')
-tap(sys.argv[1],wait=10); shot('01-pion')
+tap(sys.argv[1],wait=10); tap('Got it',wait=1); shot('01-pion')
 print([(t,d,b) for t,d,b in nodes() if t or d])
 tap('Połączeni'); shot('02-osoby'); swipe(500,1100,500,1101,50,1)
 tap('Głośność rozmowy'); shot('03-glosnosc'); swipe(300,1100,300,1101,50,1)
@@ -61,16 +62,10 @@ tap('Kolejka'); shot('42-kolejka'); tap('Zamknij'); sh('input','keyevent','4'); 
 sh('input','keyevent','4'); time.sleep(1); sh('input','keyevent','4'); time.sleep(3); shot('45-pion-szalwia')
 sh('am','force-stop',PK); sh('am','start','-n',PK+'/.MainActivity'); time.sleep(5); shot('50-start')
 print([(t,d) for t,d,_ in nodes() if t or d])
-tap('Zakończ',wait=1)
 tap('Jestem zawodnikiem',wait=2); shot('51-dolacz')
 for r in ('Twoje','Imię','np.'): 
     pass
-E=[b for t,d,b in nodes()]
-import re as _r
-sh('uiautomator','dump','/sdcard/u.xml'); x=sh('cat','/sdcard/u.xml')
-ed=[list(map(int,_r.findall(r'\d+',m))) for m in _r.findall(r'class="android.widget.EditText"[^>]*?bounds="([^"]+)"',x)]
-for b,v in zip(ed,('Iza','ABCD')):
-    sh('input','tap',str((b[0]+b[2])//2),str((b[1]+b[3])//2)); time.sleep(1); sh('input','text',v)
+sh('input','text','Iza'); time.sleep(1); sh('input','keyevent','111'); time.sleep(1); tap('Kod pokoju',wait=1); sh('input','keyevent','61'); sh('input','text','ABCD'); time.sleep(1); shot('51b')
 sh('input','keyevent','111'); time.sleep(1); tap('Połącz z trenerem',wait=6); shot('52-zawodnik')
 tap('Głośniej'); tap('Głośnik'); sh('input','tap','540','1200'); time.sleep(1.5); shot('53-zawodnik-wyciszony')
 sh('settings','put','system','user_rotation','1'); time.sleep(4); shot('54-zawodnik-poziom')
