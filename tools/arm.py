@@ -10,9 +10,9 @@ inject(ID,'text','obsidian'); inject('1798270387000','both','all')
 prep(); shot('60-arm')
 for i in range(4): swipe(800,1000,300,1000,300,2)
 shot('60b'); tap('Ustawienia',wait=3); tap('Dźwięk i notatki',wait=3); swipe(500,1900,500,500,300,2); shot('63'); tap('Kolejka',wait=2); shot('64-kolejka'); tap('Zamknij')
-tap('Folder w Obsidianie',wait=2); folder(); shot('64b-folder')
-tap('Rozpoznawanie mowy',wait=2); shot('64c'); tap('Także przez dane',wait=10); shot('65-pobieranie')
-for i in range(50):
+wtap('Rozpoznawanie mowy'); shot('64c'); wtap('Także przez dane',60,10); shot('65-pobieranie')
+wtap('Folder w Obsidianie'); folder(); shot('64b-folder')
+for i in range(45):
     x=[t for t,d,_ in nodes() if t.startswith(('Pobier','Pobrany','Sprawdz','Niepobr','Czeka','Pusta'))]; print(i,x,flush=True)
     if any(t.startswith('Pobrany') for t in x) and any(t.startswith('Pusta') for t in x): break
     if any(t.startswith('Niepobr') for t in x) and i>3: break

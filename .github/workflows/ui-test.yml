@@ -23,7 +23,6 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
           sudo apt-get update -q >/dev/null; sudo apt-get install -yq imagemagick pulseaudio pulseaudio-utils espeak-ng ffmpeg >/dev/null
-          pulseaudio --start --exit-idle-time=-1; pactl load-module module-null-sink sink_name=mic; pactl set-default-sink mic; pactl set-default-source mic.monitor
           espeak-ng -v pl -s 135 -a 180 -w /tmp/mowa.wav "Iza za późno zrobiła zwrot przy górnej boi. Jutro ćwiczymy starty."
           ffmpeg -loglevel error -y -i /tmp/mowa.wav -ar 16000 -ac 1 -f s16le /tmp/n.pcm; ffmpeg -loglevel error -y -i /tmp/mowa.wav -c:a aac /tmp/n.m4a
       - uses: reactivecircus/android-emulator-runner@v2
@@ -32,12 +31,12 @@ jobs:
           arch: x86_64
           target: google_apis
           profile: pixel_6
-          ram-size: 6144M
+          ram-size: ${{ matrix.v == 'arm' && '6144M' || '4096M' }}
           disk-size: 8192M
-          emulator-options: -no-window -gpu swiftshader_indirect -no-boot-anim -camera-back virtualscene -allow-host-audio
+          emulator-options: -no-window -gpu swiftshader_indirect -no-boot-anim -camera-back virtualscene -noaudio
           script: bash tools/run_ui.sh
       - if: always()
         run: |
-          cd shots && for f in *.png; do convert "$f" -resize 50% -quality 82 "${f%.png}.jpg"; rm "$f"; done; cd ..
+          cd shots && for f in *.png; do convert "$f" -resize 50% -quality 82 "${f%.png}.jpg" || true; rm -f "$f"; done || true; cd ..
           git config user.name ui-test; git config user.email ui-test@users.noreply.github.com
           git checkout -qb test-shots-1.13.0-$V; git add -f shots; git commit -qm "zrzuty testowe"; git push -qf origin test-shots-1.13.0-$V
