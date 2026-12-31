@@ -159,6 +159,9 @@ object Motion : SensorEventListener {
         }
     }
 
+    /** Czy historia sięga chwili [ts]. */
+    fun has(ts: Long): Boolean = synchronized(lock) { count > 0 && ts >= hTs[(head - count + N) % N] }
+
     /** Średnia wysokość, na którą telefon patrzył tuż przed chwilą [ts] (rad) – od niej zaczyna się stała wysokość horyzontu. */
     fun meanElev(ts: Long): Double? {
         val q = DoubleArray(4); var s = 0.0; var w = 0.0
@@ -546,6 +549,15 @@ void main() { gl_FragColor = texture2D(sTex, vT); }"""
     private val path = PathSmoother(PathSmoother.cutoff(sigma))        // film
     private val screen = PathSmoother(SCREEN_FC)                       // podgląd w trakcie nagrania
     private val lock = HorizonLock()
+    /** Miejsce, w którym stoi kadr: w bok (kurs liczony bez przeskoku przy ±180°) i w pionie. */
+    private val standS = Prefs.stabStand
+    private val standY = Anchor(standS); private val standE = Anchor(standS)
+    private var course = 0.0
+    private fun stand(t: Double, m: DoubleArray, mH: Double, mV: Double): DoubleArray? {
+        if (standS <= 0) return null
+        course += wrap(yawOf(m) - course)
+        return doubleArrayOf(standY.next(t, course, mH), standE.next(t, elevOf(m), mV))
+    }
     private val qTmp = DoubleArray(4)
     private var lastTc = 0L
     private var lastVideoMs = 0L
@@ -850,8 +862,14 @@ void main() { gl_FragColor = texture2D(sTex, vT); }"""
             drop(); pick = null; aim.clear(); aimOn = false; shown.clear()
             path.reset(); screen.start(o, fd.tMid / 1e9 - dt); lock.start(Motion.meanElev(fd.tMid) ?: el)
             ringStart = 0; ringCount = 0; lastScreenTs = 0
+            standY.reset(); standE.reset(); course = 0.0
         }
-        val smp = PathSample(fd.tMid / 1e9, o, lock.next(el, dt, angles(p, fd, o, rot).height))
+        val an = angles(p, fd, o, rot)
+        if (fresh && standS > 0) {      // średnia ma sens od pierwszej klatki: ruch telefonu sprzed nagrania
+            for (k in (standS / 0.05).toInt() downTo 1) { val t = fd.tMid - k * 50_000_000L; if (Motion.has(t) && Motion.at(t, qTmp)) stand(t / 1e9, qToM(qTmp), an.marginH, an.marginV) }
+            standY.settle(); standE.settle()
+        }
+        val smp = PathSample(fd.tMid / 1e9, o, lock.next(el, dt, an.height), null, stand(fd.tMid / 1e9, o, an.marginH, an.marginV))
         if (!p.screen && !ringTried) allocRing(p)
         if (ringOk) {
             if (ringCount == ringTex.size) emit(p, rot, film)
@@ -892,7 +910,7 @@ void main() { gl_FragColor = texture2D(sTex, vT); }"""
         val s = if (slot >= 0) ringSmp[slot] ?: smp else smp
         val corners = place(p, sp.outputs)
         val bs = bands(fd)
-        val v = if (bs != null) virtual(screen, p, listOf(aimed(fd.tMid / 1e9, bs[NB / 2], s.elev)), bs, fd, rot, corners) else null
+        val v = if (bs != null) virtual(screen, p, listOf(aimed(fd.tMid / 1e9, bs[NB / 2], s)), bs, fd, rot, corners) else null
         if (v != null && slot >= 0) {
             val f = fd.fN * fd.cz * fd.k
             shown.addLast(Shown(SystemClock.uptimeMillis(), t, v, f, rot)); while (shown.size > 24) shown.removeFirst()
@@ -905,7 +923,7 @@ void main() { gl_FragColor = texture2D(sTex, vT); }"""
         if (!StabLog.active) return
         if (logSession != StabLog.session) {
             logSession = StabLog.session
-            StabLog.line("# algo=2 lock=$hLock stream=${p.inW}x${p.inH} swap=${p.swap} st=${p.stM.take(6).joinToString(";")} rotation=${p.rotation()} lookahead_ms=${lookNs / 1_000_000} fMain=$fMain lensR=$lensR smooth_s=$sigma time_offset_us=${offsetNs / 1_000} rs=$rsDir gyro_hz=${"%.0f".format(Locale.US, Motion.gyroHz)}\n")
+            StabLog.line("# algo=2 lock=$hLock stream=${p.inW}x${p.inH} swap=${p.swap} st=${p.stM.take(6).joinToString(";")} rotation=${p.rotation()} lookahead_ms=${lookNs / 1_000_000} fMain=$fMain lensR=$lensR smooth_s=$sigma stand_s=$standS time_offset_us=${offsetNs / 1_000} rs=$rsDir gyro_hz=${"%.0f".format(Locale.US, Motion.gyroHz)}\n")
         }
         StabLog.line("f,$src,$pts,${fd.exp},${fd.skew},${fd.cz},${fd.e},${fd.k},${fd.phys ?: ""},${"%.4f".format(Locale.US, lastLam)}\n")
     }
@@ -1077,8 +1095,8 @@ void main() { gl_FragColor = texture2D(sTex, vT); }"""
         val bs = if (rawCal) null else bands(fd)
         val v = if (bs != null) {
             val w = ArrayList<PathSample>(ringCount)
-            w.add(aimed(fd.tMid / 1e9, bs[NB / 2], ringSmp[slot]!!.elev))
-            for (k in 1 until ringCount) { val s = ringSmp[(slot + k) % n]!!; w.add(if (aimOn) aimed(s.t, s.m, s.elev) else s) }
+            w.add(aimed(fd.tMid / 1e9, bs[NB / 2], ringSmp[slot]!!))
+            for (k in 1 until ringCount) { val s = ringSmp[(slot + k) % n]!!; w.add(if (aimOn) aimed(s.t, s.m, s) else s) }
             virtual(path, p, w, bs, fd, rot, corners)
         } else null
         // znacznik czasu przesunięty o stałą wartość: odstępy między klatkami w filmie są dokładnie takie, jak przy nagrywaniu
@@ -1128,9 +1146,9 @@ void main() { gl_FragColor = texture2D(sTex, vT); }"""
         if (c.sync != 0L) { GLES30.glDeleteSync(c.sync); c.sync = 0 }
     }
 
-    private fun aimed(t: Double, m: DoubleArray, elev: Double): PathSample {
-        if (!aimOn) return PathSample(t, m, elev)
-        aim.at(t, ao); return PathSample(t, m, elev, Mate(ao[0], ao[1], ao[4], ao[2]))
+    private fun aimed(t: Double, m: DoubleArray, s: PathSample): PathSample {
+        if (!aimOn) return PathSample(t, m, s.elev, null, s.stand)
+        aim.at(t, ao); return PathSample(t, m, s.elev, Mate(ao[0], ao[1], ao[4], ao[2]), s.stand)
     }
 
     private fun dirOf(yaw: Double, elev: Double) = doubleArrayOf(kotlin.math.cos(elev) * kotlin.math.cos(yaw), kotlin.math.cos(elev) * kotlin.math.sin(yaw), kotlin.math.sin(elev))

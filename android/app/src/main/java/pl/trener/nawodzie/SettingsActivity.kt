@@ -98,6 +98,9 @@ class SettingsFragment : PreferenceFragmentCompat(), SharedPreferences.OnSharedP
                 entries = o.map { it.second }.toTypedArray(); entryValues = o.map { it.first }.toTypedArray(); value = Prefs.stabChoice
                 setOnPreferenceChangeListener { _, v -> Prefs.stabChoice = v as String; refreshDynamic(); true }
             }.also { img.addPreference(it) }        // opis ustawiamy sami w refreshDynamic()
+            img.list("stab_stand", "SUPER: kiedy kadr się przesuwa", arrayOf("Szybciej (średnia z 3 s)", "Normalnie (średnia z 5 s)", "Później (średnia z 8 s)", "Od razu za telefonem"), arrayOf("3", "5", "8", "0"), "5").apply {
+                summaryProvider = Preference.SummaryProvider<ListPreference> { p -> "${p.entry ?: "Normalnie (średnia z 5 s)"}. Przy bujaniu kadr stoi, a rusza dopiero, gdy średnie położenie telefonu się zmieni." }
+            }
             img.list("stab_smooth", "SUPER: siła wygładzania", arrayOf("Słaba – szybko podąża za ruchem", "Średnia", "Mocna", "Bardzo mocna – „pływający” obraz"),
                 arrayOf("0.2", "0.35", "0.6", "1.0"), "0.35")
             val cal = cat("Kalibracja stabilizacji SUPER", "dev")
@@ -374,7 +377,7 @@ class SettingsFragment : PreferenceFragmentCompat(), SharedPreferences.OnSharedP
             "rec_raw" -> Notifier.toast("Zmiana zadziała od następnej sesji")
             "standby_coach", "standby_ath" -> StandbyService.ensure(requireContext())
             "sport_inv_h", "sport_inv_v", "sport_inv_roll" -> {}
-            "quality", "fps", "stab_mode", "stab_hlock", "aspect", "watermark", "stab_smooth", "stab_t_ms", "stab_rs", "stab_fscale", "stab_invert", "stab_rawcal" -> {
+            "quality", "fps", "stab_mode", "stab_hlock", "aspect", "watermark", "stab_smooth", "stab_stand", "stab_t_ms", "stab_rs", "stab_fscale", "stab_invert", "stab_rawcal" -> {
                 if (key == "quality" || key == "fps") CamRec.resetFps()
                 mainHandler.removeCallbacks(camR); mainHandler.post(camR)       // zmiana trybu to czasem dwa ustawienia naraz – kamera startuje raz
             }
