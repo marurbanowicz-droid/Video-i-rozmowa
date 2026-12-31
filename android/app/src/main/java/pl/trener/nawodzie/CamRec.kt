@@ -77,7 +77,7 @@ object CamRec {
     private val saving = AtomicInteger(0)
     /** Trwa zapisywanie wcześniejszych nagrań w Galerii (w tle – nie blokuje kolejnego nagrania). */
     val muxing: Boolean get() = saving.get() > 0
-    @Volatile var lastUri: Uri? = null; private set
+    @Volatile var lastUri: Uri? = null
     var stabSupported = false; private set
     var stabActive = false; private set
     var onChange: (() -> Unit)? = null
