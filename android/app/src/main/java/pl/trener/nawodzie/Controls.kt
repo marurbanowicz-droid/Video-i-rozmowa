@@ -124,6 +124,16 @@ object Controls {
 
     private fun am() = app.getSystemService(AudioManager::class.java)
     private fun watchedStreams() = setOf(AudioManager.STREAM_VOICE_CALL, AudioManager.STREAM_MUSIC, Vol.stream(app))
+    private fun keysUsed() = Prefs.volAction(true, isCoach()) != "volume" || Prefs.volAction(false, isCoach()) != "volume"
+
+    /** Najbliższe zmiany głośności robi aplikacja albo przełączane słuchawki – to nie są naciśnięcia klawiszy. */
+    fun quiet(ms: Long) { ignoreUntil = maxOf(ignoreUntil, SystemClock.elapsedRealtime() + ms) }
+
+    /**
+     * Najwyższy stopień głośności dostępny z ekranu. Gdy klawisze głośności mają inną funkcję, ostatni stopień telefonu zostaje wolny:
+     * z niego naciśnięcie „głośniej” niczego by nie zmieniło i nie dałoby się go wykryć.
+     */
+    fun topVolume(st: Int): Int { val mx = am().getStreamMaxVolume(st); return if (volRx != null && mx > 2 && keysUsed()) mx - 1 else mx }
 
     /** Zapamiętuje bieżącą głośność jako punkt odniesienia (wywoływane też po zmianie z ekranu aplikacji). */
     fun rebase() {
@@ -132,9 +142,9 @@ object Controls {
         for (st in watchedStreams()) try {
             var v = a.getStreamVolume(st); val mx = a.getStreamMaxVolume(st)
             // na skrajnych wartościach kolejne naciśnięcie nie zmieniłoby głośności i nie dałoby się go wykryć
-            if (Prefs.volAction(true, isCoach()) != "volume" || Prefs.volAction(false, isCoach()) != "volume") {
-                if (v >= mx && mx > 2) { v = mx - 1; ignoreUntil = SystemClock.elapsedRealtime() + 600; a.setStreamVolume(st, v, 0) }
-                else if (v <= 0 && mx > 2) { v = 1; ignoreUntil = SystemClock.elapsedRealtime() + 600; a.setStreamVolume(st, v, 0) }
+            if (keysUsed()) {
+                if (v >= mx && mx > 2) { v = mx - 1; quiet(600); a.setStreamVolume(st, v, 0) }
+                else if (v <= 0 && mx > 2) { v = 1; quiet(600); a.setStreamVolume(st, v, 0) }
             }
             base[st] = v
         } catch (_: Exception) {}
@@ -151,7 +161,7 @@ object Controls {
         val act = Prefs.volAction(up, isCoach())
         if (act == "volume") { base[stream] = value; return }
         // przycisk ma wykonać funkcję, a nie zmienić głośność – przywracamy poprzednią wartość
-        ignoreUntil = SystemClock.elapsedRealtime() + 500
+        quiet(500)
         try { a.setStreamVolume(stream, prev, 0) } catch (_: Exception) {}
         volumeFromSession(if (up) 1 else -1)
     }
@@ -168,6 +178,7 @@ object Controls {
         volRx = rx
         androidx.core.content.ContextCompat.registerReceiver(app, rx, android.content.IntentFilter("android.media.VOLUME_CHANGED_ACTION"),
             androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED)
+        quiet(3000)   // za chwilę AudioRouter włączy tryb rozmowy i ustawi zapamiętaną głośność
         rebase()
     }
 
@@ -245,8 +256,8 @@ object Vol {
     private fun am(ctx: Context) = ctx.getSystemService(AudioManager::class.java)
 
     fun up(ctx: Context) {
-        val a = am(ctx); val st = stream(ctx); val cur = a.getStreamVolume(st); val max = a.getStreamMaxVolume(st)
-        if (cur < max) { try { a.setStreamVolume(st, cur + 1, 0) } catch (_: Exception) {}; remember(ctx) }
+        val a = am(ctx); val st = stream(ctx); val cur = a.getStreamVolume(st)
+        if (cur < Controls.topVolume(st)) { try { a.setStreamVolume(st, cur + 1, 0) } catch (_: Exception) {}; remember(ctx) }
         else GAINS.firstOrNull { it > Prefs.gain.toFloat() + 0.01f }?.let { setGain(it) }
     }
 
@@ -266,18 +277,17 @@ object Vol {
 
     /** Ustawia głośność rozmowy z suwaka (procent zakresu telefonu). */
     fun set(ctx: Context, pct: Int) {
-        val a = am(ctx); val st = stream(ctx); val max = a.getStreamMaxVolume(st)
-        val v = Math.round(pct * max / 100f).coerceIn(1, max)
+        val a = am(ctx); val st = stream(ctx); val top = Controls.topVolume(st).coerceAtLeast(1)
+        val v = Math.round(pct * top / 100f).coerceIn(1, top)
         if (v != a.getStreamVolume(st)) { try { a.setStreamVolume(st, v, 0) } catch (_: Exception) {}; remember(ctx) }
     }
 
     /** Głośność rozmowy w procentach (0–100). */
-    fun pct(ctx: Context): Int { val a = am(ctx); val st = stream(ctx); return a.getStreamVolume(st) * 100 / a.getStreamMaxVolume(st).coerceAtLeast(1) }
+    fun pct(ctx: Context): Int { val st = stream(ctx); return (am(ctx).getStreamVolume(st) * 100 / Controls.topVolume(st).coerceAtLeast(1)).coerceAtMost(100) }
 
     fun label(ctx: Context): String {
-        val a = am(ctx); val st = stream(ctx); val pct = a.getStreamVolume(st) * 100 / a.getStreamMaxVolume(st).coerceAtLeast(1)
         val g = Prefs.gain.toFloat()
-        return "Głośność $pct%" + if (g > 3.01f) " + ${fmt(g)}×" else ""
+        return "Głośność ${pct(ctx)}%" + if (g > 3.01f) " + ${fmt(g)}×" else ""
     }
 
     fun micUp() { MIC.firstOrNull { it > Prefs.micGain + 0.01f }?.let { Prefs.sp.edit().putString("mic_gain", fmt(it)).apply() } }

@@ -947,9 +947,9 @@ class CoachActivity : AppCompatActivity(), Engine.Ui {
         brandName.text = roomName()
         brandSub.text = if (Engine.signalOpen) "POŁĄCZONO" else "ŁĄCZENIE…"
         brandSub.setTextColor(if (Engine.signalOpen) 0xE0FFFFFF.toInt() else ACCENT)
-        val soloName = Engine.soloCid?.let { id -> all.firstOrNull { it.cid == id }?.name }
+        val solo1 = if (Engine.soloCid != null) Engine.soloName else null
         banner(if (Engine.allMute) "PONTON – wyciszono wszystkich · dotknij, aby przywrócić" else if (Engine.fullMute) "Wyciszono wszystko · dotknij, aby przywrócić"
-            else if (soloName != null) "Mówisz tylko do: $soloName · dotknij, aby wrócić" else null)
+            else if (solo1 != null) (if (Engine.soloUp) "Mówisz tylko do: $solo1 · dotknij, aby wrócić" else "$solo1 bez połączenia, nikt Cię nie słyszy · dotknij, aby mówić do wszystkich") else null)
         updateRecTime()
         // kwadraty osób – przebudowa tylko przy zmianie (odświeżanie co 2 s gubiłoby dotknięcia)
         val sig = roomCode() + "#" + Engine.soloCid + "#" + Engine.signalOpen + "#" + all.joinToString("|") { "${it.cid}:${it.name}:${it.status}:${it.muted}:${it.sendOn}" }

@@ -153,6 +153,11 @@ object Prefs {
     fun block(code: String): Set<String> = sp.getStringSet("block_$code", emptySet())?.toSet() ?: emptySet()
     fun setBlock(code: String, v: Set<String>) = sp.edit().putStringSet("block_$code", v.toSet()).apply()
 
+    /** Wyciszeni trybem ponton, bez potwierdzonego przywrócenia dźwięku (patrz Engine). */
+    var ponton: Set<String>
+        get() = sp.getStringSet("ponton", emptySet())?.toSet() ?: emptySet()
+        set(v) = sp.edit().putStringSet("ponton", v.toSet()).apply()
+
     // ---------- historia pokoju (kto już był) ----------
     data class Seen(val cid: String, val name: String, val last: Long, val app: Boolean)
     fun history(code: String): List<Seen> {

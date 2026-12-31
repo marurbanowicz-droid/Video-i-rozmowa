@@ -656,14 +656,16 @@ object CamRec {
         val vFile = File(dir, "$base.mp4")
         val pw = PcmWriter(File(dir, "$base.pcm"), File(dir, "$base.meta"))
         videoRotation = rotation
-        // tryb stabilizacji (do nazwy pliku) – potrzebny przy zapisie, także po odzyskaniu nagrania
-        try { File(dir, "$base.info").writeText(modeSuffix(Prefs.stabMode)) } catch (_: Exception) {}
+        // dopisek do nazwy, ustawienia obrazu i zegar – potrzebne przy zapisie, także po odzyskaniu przerwanego nagrania
+        val key = listOf(Prefs.quality, Prefs.aspect, Prefs.fps, if (superOn) Prefs.stabMode else "bez-" + Prefs.stabMode, videoRotation).joinToString("_")
+        val ns0 = android.os.SystemClock.elapsedRealtimeNanos()
+        try { File(dir, "$base.info").writeText(listOf(modeSuffix(Prefs.stabMode), key, GpsClock.utcMs(ns0), ns0, GpsClock.gps, stabLabel()).joinToString(";")) } catch (_: Exception) {}
         if (Prefs.stabLog && superOn && Prefs.stabMode.startsWith("super")) StabLog.start(File(dir, "$base.gyro.csv"), logHeader + "video_started_ms=$started")
         val sink: (ByteArray, Int, Int) -> Unit = { data, sr, ch -> pw.write(data, sr, ch) }
         inUse.add(base)
         lenses?.start(FrameMeta.last?.phys)
         Motion.setFast(true)
-        FrameLog.start()
+        FrameLog.start(File(dir, "$base.pts"))
         recStartNs = android.os.SystemClock.elapsedRealtimeNanos()
         stopAt = 0L
         try {
@@ -682,7 +684,7 @@ object CamRec {
                             val lmUse = lmS != 0L && lmS - 240_000L <= recEndUtc && lmS + LastMinute.HOLD_MS >= recBegUtc
                             recTimes[base] = RecTime(lp, lc, recStartNs, videoDelayMs,
                                 if (lmUse) LastMinute.pressedUtc else 0L, if (lmUse) lmS else 0L,
-                                if (lmUse) LastMinute.syncs.toList() else emptyList(), if (Prefs.stabMode == "superh" && Prefs.stabHLock) "horizon" else Prefs.stabMode)
+                                if (lmUse) LastMinute.syncs.toList() else emptyList(), stabLabel())
                             StabLog.stop()
                             recording = null
                             Motion.setFast(false)
@@ -707,7 +709,7 @@ object CamRec {
                     }
                 }
         } catch (e: Exception) {
-            Log.e(TAG, "start", e); inUse.remove(base); pw.close(); cleanup(dir, base); Motion.setFast(false)
+            Log.e(TAG, "start", e); inUse.remove(base); pw.close(); FrameLog.stop(); cleanup(dir, base); Motion.setFast(false)
             Notifier.toast("Nie udało się rozpocząć nagrywania: ${e.message}"); return false
         }
         Engine.pcmSink = sink
@@ -733,33 +735,65 @@ object CamRec {
         if (d > 0) mainHandler.postDelayed(end, d + 150L) else end.run()
     }
 
+    private fun stabLabel() = if (Prefs.stabMode == "superh" && Prefs.stabHLock) "horizon" else Prefs.stabMode
+
     private fun cleanup(dir: File, base: String) {
-        for (ext in listOf("mp4", "pcm", "meta", "info", "aac.tmp", "gyro.csv")) try { File(dir, "$base.$ext").delete() } catch (_: Exception) {}
+        for (ext in listOf("mp4", "pcm", "meta", "info", "pts", "aac.tmp", "gyro.csv")) try { File(dir, "$base.$ext").delete() } catch (_: Exception) {}
+    }
+
+    /** Droga dźwięku przez mikrofon i koder AAC (ms) – o tyle dźwięk jest w pliku później, niż wynika z chwili odebrania próbek. */
+    private const val MIC_MS = 50L
+    /** Przesunięcie początku dźwięku względem pierwszej klatki filmu (ms): dźwięk zaczyna się zapisywać 0,1–0,2 s przed nią. */
+    private fun soundShift(sound0: Long, frame0: Long): Long {
+        if (sound0 <= 0L || frame0 <= 0L) return 0L
+        val d = (sound0 - frame0) / 1_000_000L - MIC_MS
+        return if (d in -3000L..3000L) d else 0L
     }
 
     /** Zapis nagrania w Galerii: wideo + dźwięk. Pliki robocze znikają dopiero po udanym zapisie. Wywoływać z wątku w tle. */
     private fun save(app: Context, base: String, started: Long, recovered: Boolean, dir: File = recDir(app)) {
         val vFile = File(dir, "$base.mp4"); val pcm = File(dir, "$base.pcm"); val meta = File(dir, "$base.meta")
-        var sr = 0; var ch = 1
-        try { meta.readText().trim().split(",").let { sr = it[0].toInt(); ch = it[1].toInt() } } catch (_: Exception) {}
-        var suffix = ""
-        try { suffix = File(dir, "$base.info").readText().trim().split(";")[0] } catch (_: Exception) {}
+        var sr = 0; var ch = 1; var sound0 = 0L
+        try { meta.readText().trim().split(",").let { sr = it[0].toInt(); ch = it[1].toInt(); sound0 = it.getOrNull(2)?.toLongOrNull() ?: 0L } } catch (_: Exception) {}
+        val info = try { File(dir, "$base.info").readText().trim().split(";") } catch (_: Exception) { emptyList() }
+        val suffix = info.getOrElse(0) { "" }; val key = info.getOrElse(1) { "" }
+        val fileName = Muxer.fileName(started, suffix)
+        val hm = java.text.SimpleDateFormat("dd.MM HH:mm", java.util.Locale.US).format(java.util.Date(started))
         var audioMissing = false
         // czas pierwszej klatki (GPS) i JSON – trafiają do pliku MP4 i obok niego
-        val rt = recTimes.remove(base)
-        val fileName = Muxer.fileName(started, suffix)
-        if (rt != null) try {
-            val (pts, dur, n) = RecTime.filePts(vFile)
-            rt.build(fileName, pts, dur, n)
-        } catch (e: Throwable) { Log.w(TAG, "time meta", e) }
-        val stamp: ((java.io.FileDescriptor) -> Unit)? = if (rt != null && rt.firstUtc > 0 && Prefs.mp4Meta) { fd -> Mp4Stamp.apply(fd, rt.firstUtc, rt.json) } else null
+        var rt = recTimes.remove(base)
+        var film: Rescue.Film? = null
+        if (Muxer.isPlayable(vFile)) {
+            if (rt != null) try {
+                val (pts, dur, n) = RecTime.filePts(vFile)
+                rt.build(fileName, pts, dur, n)
+            } catch (e: Throwable) { Log.w(TAG, "time meta", e) }
+        } else {
+            // nagranie przerwane w trakcie (zamknięta aplikacja, wyłączony telefon): klatki są w pliku, brakuje ich spisu
+            if (key.isNotEmpty() && !Rescue.hasPattern(app, key)) {
+                Notifier.toast("Przerwane nagranie z $hm odzyskam po kolejnym filmie z tymi samymi ustawieniami"); return
+            }
+            film = try { if (key.isEmpty()) null else Rescue.open(app, vFile, key, File(dir, "$base.pts")) } catch (e: Throwable) { Log.e(TAG, "rescue", e); null }
+            if (film == null) {
+                cleanup(dir, base); Notifier.toast("Przerwanego nagrania z $hm nie udało się odzyskać"); return
+            }
+            val f = film; val utc0 = info.getOrNull(2)?.toLongOrNull(); val ns0 = info.getOrNull(3)?.toLongOrNull()
+            if (utc0 != null && ns0 != null && f.logCap.isNotEmpty()) {
+                rt = RecTime(f.logPts, f.logCap, ns0, 0, 0L, 0L, emptyList(), info.getOrElse(5) { "" })
+                rt.build(fileName, f.pts, f.durUs, f.frames.size, f.skip, { c -> utc0 + (c - ns0) / 1_000_000L }, info.getOrNull(4) == "true")
+            }
+        }
+        val tm = rt
+        val stamp: ((java.io.FileDescriptor) -> Unit)? = if (tm != null && tm.firstUtc > 0 && Prefs.mp4Meta) { fd -> Mp4Stamp.apply(fd, tm.firstUtc, tm.json) } else null
         val uri: Uri? = try {
             // Pierwsza klatka filmu to zawsze pierwsza klatka po starcie – także przy wyprzedzeniu stabilizacji (film czeka wtedy na wypełnienie
             // bufora), więc dźwięku nie wolno przesuwać o to opóźnienie.
-            Muxer.mux(app, vFile, pcm, sr, ch, Prefs.audioOffsetMs, started, suffix, stamp)
+            Muxer.mux(app, vFile, pcm, sr, ch, soundShift(sound0, tm?.firstCap ?: 0L) + Prefs.audioOffsetMs, started, suffix, stamp, film)
         } catch (e: Throwable) {
             Log.e(TAG, "mux", e)
-            try { Muxer.saveVideoOnly(app, vFile, started, suffix, stamp).also { audioMissing = true } } catch (e2: Throwable) { Log.e(TAG, "copy", e2); null }
+            try {
+                (if (film != null) Muxer.mux(app, vFile, pcm, 0, 1, 0L, started, suffix, stamp, film) else Muxer.saveVideoOnly(app, vFile, started, suffix, stamp)).also { audioMissing = true }
+            } catch (e2: Throwable) { Log.e(TAG, "copy", e2); null }
         }
         val json = rt?.json
         if (uri != null && json != null) try {
@@ -775,25 +809,24 @@ object CamRec {
                     if (VoiceNote.saveFile(app, name, "text/csv", log, audio = false, sub = "Kalibracja") != null)
                         Notifier.toast("Dane kalibracji: Dokumenty/TrenerNaWodzie/Kalibracja")
                 } catch (e: Throwable) { Log.w(TAG, "log export", e) }
+                if (film == null && key.isNotEmpty()) Rescue.remember(app, key, vFile, tm?.first ?: 0)
                 cleanup(dir, base)
                 lastUri = uri
                 Notifier.toast(when {
                     audioMissing -> "Nie udało się dołączyć dźwięku – zapisano samo wideo"
+                    film != null -> "Odzyskano przerwane nagranie z $hm – jest w Galerii"
                     recovered -> "Odzyskano nagranie z poprzedniej sesji – jest w Galerii"
                     else -> "Zapisano w Galerii (Filmy/TrenerNaWodzie)"
                 })
-            }
-            !Muxer.isPlayable(vFile) -> {
-                // nagranie przerwane w trakcie (np. zamknięcie aplikacji) – pliku nie da się odtworzyć
-                cleanup(dir, base)
-                Notifier.toast(if (recovered) "Przerwanego nagrania z poprzedniej sesji nie udało się odzyskać" else "Nagranie jest uszkodzone i nie zostało zapisane")
+                // jest już opis obrazu dla tych ustawień – można odzyskać przerwane nagranie, które na niego czekało
+                if (film == null && key.isNotEmpty()) mainHandler.post { recover(app, key) }
             }
             else -> Notifier.toast("Nie udało się zapisać nagrania w Galerii (brak miejsca?). Film jest bezpieczny w aplikacji – zwolnij miejsce i uruchom ją ponownie, a zapis zostanie dokończony.")
         }
     }
 
     /** Przy starcie aplikacji: dokańcza zapis nagrań, które zostały w plikach roboczych (przerwany zapis, brak miejsca). */
-    fun recover(app: Context) {
+    fun recover(app: Context, only: String? = null) {
         val dirs = listOf(recDir(app), app.cacheDir)   // cacheDir: nagrania z wersji ≤ 1.5.0
         val jobs = ArrayList<Pair<File, String>>()
         for (d in dirs) {
@@ -803,6 +836,7 @@ object CamRec {
                 if (!n.startsWith("rec_")) continue
                 val base = n.substringBefore('.')
                 if (base in inUse) continue
+                if (only != null && try { File(d, "$base.info").readText().split(";").getOrNull(1) } catch (_: Exception) { null } != only) continue
                 if (n.endsWith(".mp4")) jobs.add(d to base)
                 else if (!File(d, "$base.mp4").exists()) try { f.delete() } catch (_: Exception) {}   // osierocony dźwięk bez wideo
             }
@@ -821,7 +855,7 @@ object CamRec {
         }.start()
     }
 
-    /** Zapis surowego dźwięku (PCM 16 bit) z mikrofonu rozmowy; częstotliwość i liczba kanałów trafiają do pliku .meta. */
+    /** Zapis surowego dźwięku (PCM 16 bit) z mikrofonu rozmowy; częstotliwość, liczba kanałów i chwila pierwszej próbki trafiają do pliku .meta. */
     class PcmWriter(val file: File, private val meta: File) {
         private val out = BufferedOutputStream(FileOutputStream(file), 1 shl 16)
         @Volatile private var active = false
@@ -844,7 +878,9 @@ object CamRec {
         private fun writeRaw(data: ByteArray, len: Int, sr: Int, ch: Int) {
             if (sampleRate == 0) {
                 sampleRate = sr; channels = ch
-                try { meta.writeText("$sr,$ch") } catch (_: Exception) {}
+                // próbki przychodzą po nagraniu całej porcji, więc jej początek jest o jej długość wcześniej
+                val t0 = android.os.SystemClock.elapsedRealtimeNanos() - len / (2L * ch) * 1_000_000_000L / sr
+                try { meta.writeText("$sr,$ch,$t0") } catch (_: Exception) {}
             }
             if (sr != sampleRate || ch != channels) return
             try { out.write(data, 0, len) } catch (_: Exception) {}

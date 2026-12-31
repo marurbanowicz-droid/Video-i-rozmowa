@@ -35,6 +35,7 @@ class SessionService : LifecycleService() {
             val app = ctx.applicationContext
             val wasRec = CamRec.recording != null
             CamRec.stopRec()
+            VoiceNote.stop(app)   // niedokończona notatka też zostaje zapisana
             Prefs.clearSession()
             Prefs.lastSession = System.currentTimeMillis()
             Engine.stop()
@@ -44,7 +45,7 @@ class SessionService : LifecycleService() {
             val stopper = object : Runnable {
                 override fun run() {
                     if (Engine.active) return   // w międzyczasie zaczęła się nowa sesja – usługa jest jej potrzebna
-                    val busy = CamRec.recording != null || CamRec.muxing
+                    val busy = CamRec.recording != null || CamRec.muxing || VoiceNote.processing
                     if (busy && android.os.SystemClock.elapsedRealtime() - t0 < 15 * 60_000) { mainHandler.postDelayed(this, 500); return }
                     app.stopService(Intent(app, SessionService::class.java))
                 }

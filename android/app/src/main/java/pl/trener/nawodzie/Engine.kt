@@ -84,8 +84,11 @@ object Engine {
                            val sendOn: Boolean = true, val recvVol: Float = 1f, val sendVol: Float = 1f,
                            val battery: Int = -1, val rttMs: Int = -1, val lossPct: Int = -1, val app: Boolean = false,
                            val coach: Boolean = false, val cfg: Map<String, String> = emptyMap(), val diag: String = "")
-    /** Rozmowa z jednym zawodnikiem: gdy ustawione, głos trenera idzie tylko do niego. */
+    /** Rozmowa z jednym zawodnikiem: gdy ustawione, głos trenera idzie tylko do niego. Kończy ją wyłącznie trener – utrata zasięgu nie. */
     @Volatile var soloCid: String? = null; private set
+    @Volatile var soloName = ""; private set
+    /** Czy rozmówca z trybu „tylko do niego” jest teraz połączony. */
+    val soloUp: Boolean get() = soloCid?.let { id -> athletesView.any { it.cid == id && it.status == "online" } } ?: false
     @Volatile var athletesView: List<AthleteView> = emptyList(); private set
 
     data class RosterItem(val id: String, val name: String, val on: Boolean, val pid: String = "",
@@ -161,6 +164,20 @@ object Engine {
     }
     private val athletes = LinkedHashMap<String, Athlete>()
     private val dataLinks = HashMap<String, Link>()
+    /**
+     * Zawodnicy wyciszeni trybem ponton, którzy nie potwierdzili jeszcze przywrócenia dźwięku. Kto był bez zasięgu przy wyłączaniu
+     * pontonu (albo trener uruchomił aplikację od nowa), dostanie przywrócenie zaraz po powrocie.
+     */
+    private var ponton: Set<String> = emptySet()
+    private fun markPonton(cid: String, on: Boolean) {
+        val n = if (on) ponton + cid else ponton - cid
+        if (n != ponton) { ponton = n; Prefs.ponton = n }
+    }
+    /** Drudzy trenerzy, którzy mają teraz włączony ponton. */
+    private val pontonBy = HashSet<String>()
+    private fun pontonOn() = allMute || pontonBy.isNotEmpty()
+    private fun releasePonton() { for (cid in ponton) if (sendTo(cid, fullMuteMsg(false))) athletes[cid]?.let { it.cfg = it.cfg + ("full_mute" to "false") } }
+    private fun fullMuteMsg(on: Boolean) = JSONObject().put("t", "set").put("k", "full_mute").put("v", on.toString())
     private var loopA: PeerConnection? = null
     private var loopB: PeerConnection? = null
 
@@ -199,7 +216,7 @@ object Engine {
         if (role != Role.NONE) return
         StandbyService.releaseIds()   // czuwanie zwalnia identyfikatory pokoi, zanim sesja je zajmie
         role = Role.COACH; micOn = true; fullMute = false; allMute = false; pttActive = false; resetStats()
-        blockSet = Prefs.block(Prefs.currentRoom().code)
+        blockSet = Prefs.block(Prefs.currentRoom().code); ponton = Prefs.ponton; pontonBy.clear(); soloCid = null
         try { initRtc(Prefs.coachNoise, Prefs.coachWind) } catch (e: Exception) { Log.e(TAG, "rtc", e); Notifier.toast("Błąd audio: ${e.message}") }
         startLoopback()
         ice = buildIce()
@@ -236,6 +253,8 @@ object Engine {
 
     fun stop(done: (() -> Unit)? = null) = exec.execute {
         if (role == Role.ATHLETE) athChan()?.let { dcSend(it, JSONObject().put("t", "bye")) }
+        // koniec sesji przy włączonym pontonie: zawodnicy nie mogą zostać wyciszeni
+        if (role == Role.COACH && pontonOn()) { allMute = false; pontonBy.clear(); releasePonton() }
         exec.schedule(Runnable { safe { teardown() }; done?.let { onMain(it) } }, 300, TimeUnit.MILLISECONDS)
     }
 
@@ -655,7 +674,10 @@ object Engine {
             Role.COACH -> when (o.optString("t")) {
                 "bye" -> {
                     val cid = l.cid ?: return
-                    athletes[cid]?.let { Notifier.event("leave", "${it.name} rozłącza się"); dropAthlete(cid); broadcastRoster() }
+                    athletes[cid]?.let {
+                        Notifier.event("leave", "${it.name} rozłącza się" + if (soloCid == cid) " – teraz nikt Cię nie słyszy" else "")
+                        dropAthlete(cid); broadcastRoster()
+                    }
                 }
                 "st" -> athletes[l.cid]?.let {
                     it.battery = o.optInt("bat", -1)
@@ -663,6 +685,7 @@ object Engine {
                     if (c != null) {
                         val m = HashMap<String, String>(); c.keys().forEach { k -> m[k] = c.optString(k) }
                         if (m != it.cfg) { it.cfg = m; broadcastRoster() }
+                        if (!pontonOn() && m["full_mute"] == "false") markPonton(it.cid, false)   // zawodnik potwierdził, że znów słyszy
                     }
                     snapshot(); changed()
                 }
@@ -670,6 +693,7 @@ object Engine {
                 // drugi trener steruje zawodnikiem przez trenera głównego
                 "fwd" -> if (athletes[l.cid]?.coach == true) {
                     val tgt = o.optString("cid")
+                    if (o.optBoolean("ponton")) { val by = l.cid ?: ""; if (o.optString("v") == "true") { pontonBy.add(by); markPonton(tgt, true) } else pontonBy.remove(by) }
                     sendTo(tgt, JSONObject().put("t", "set").put("k", o.optString("k")).put("v", o.optString("v")))
                 }
             }
@@ -723,9 +747,19 @@ object Engine {
         if (!(role == Role.COACH || (role == Role.ATHLETE && athAsCoach))) return@execute
         allMute = on
         fullMute = on; applyLocal(); applyRemote()
-        val targets = if (role == Role.COACH) athletes.values.filter { it.status == "online" }.map { it.cid }
-                      else athRoster.filter { it.on && it.id != Prefs.cid }.map { it.id }
-        targets.forEach { setAthleteSetting(it, "full_mute", on.toString()) }
+        if (role == Role.COACH) {
+            if (!on) pontonBy.clear()
+            for (a in athletes.values.toList()) {
+                if (on && (a.app || a.status == "online")) markPonton(a.cid, true)
+                // bez zasięgu: polecenie pójdzie po powrocie zawodnika (sendInit)
+                if (sendTo(a.cid, fullMuteMsg(on))) a.cfg = a.cfg + ("full_mute" to on.toString())
+            }
+            snapshot(); broadcastRoster()
+        } else athChan()?.let { ch ->
+            athRoster.filter { it.id != Prefs.cid && (it.on || !on) }.forEach {
+                dcSend(ch, JSONObject().put("t", "fwd").put("cid", it.id).put("k", "full_mute").put("v", on.toString()).put("ponton", true))
+            }
+        } ?: Notifier.toast("Brak kanału danych z trenerem głównym – zawodnicy nie zostali " + if (on) "wyciszeni" else "przywróceni")
         Notifier.beep(if (on) "ponton_on" else "ponton_off")
         Notifier.toast(if (on) "Tryb ponton: wyciszono wszystkich" else "Tryb ponton wyłączony – dźwięk przywrócony")
         changed(); if (role == Role.ATHLETE) sendStatus()
@@ -803,13 +837,14 @@ object Engine {
         if (prev == "connecting" && !a.wasOnline) { dropAthlete(a.cid); return }
         ConnLog.app = app; ConnLog.lost(a.name, why); if (prev == "online") Haptic.lost()
         a.status = "offline"; a.offlineSince = now()
-        Notifier.event("leave", "Utracono połączenie: ${a.name}")
+        Notifier.event("leave", "Utracono połączenie: ${a.name}" + if (soloCid == a.cid) " – teraz nikt Cię nie słyszy" else "")
         snapshot(); changed(); broadcastRoster()
     }
 
     private fun dropAthlete(cid: String) {
         val a = athletes.remove(cid) ?: return
         closeLink(a.media)
+        if (pontonBy.remove(cid) && !pontonOn()) releasePonton()   // drugi trener wyszedł, zostawiając włączony ponton
         snapshot(); changed()
     }
 
@@ -852,13 +887,14 @@ object Engine {
     /** Pierwsze wiadomości do zawodnika po otwarciu kanału. */
     private fun sendInit(l: Link) {
         dcSend(l, rosterMsg()); dcSend(l, cfgMsg())
-        if (allMute) dcSend(l, JSONObject().put("t", "set").put("k", "full_mute").put("v", "true"))
+        val cid = l.cid
+        if (allMute || (pontonBy.isNotEmpty() && cid !in pontonBy)) { cid?.let { markPonton(it, true) }; dcSend(l, fullMuteMsg(true)) }
+        else if (cid != null && cid in ponton) dcSend(l, fullMuteMsg(false))
         athletes[l.cid]?.let { dcSend(l, JSONObject().put("t", "vol").put("v", it.sendVol.toDouble())) }
     }
     private fun broadcastRoster() { if (role == Role.COACH) broadcast(rosterMsg()) }
 
     private fun snapshot() {
-        if (soloCid != null && athletes[soloCid]?.status != "online") { soloCid = null; athletes.values.forEach { applySend(it) } }
         athletesView = athletes.values.map {
             AthleteView(it.cid, it.name, it.status, it.muted, it.sendOn, it.recvVol, it.sendVol, it.battery,
                 it.media?.rttMs ?: -1, it.media?.lossPct ?: -1, it.app, it.coach, it.cfg,
@@ -918,6 +954,7 @@ object Engine {
     fun setSolo(cid: String?) = exec.execute {
         if (role == Role.ATHLETE && athAsCoach) {
             soloCid = if (cid != null && athRosterMap?.get(cid)?.on == true) cid else null
+            soloName = athRosterMap?.get(soloCid ?: "")?.name ?: ""
             applyMeshSend(); snapshotCo(); changed()
             Notifier.beep(if (soloCid != null) "ptt" else "ptt_off")
             Notifier.toast(if (soloCid != null) "Mówisz tylko do: ${athRosterMap?.get(cid)?.name}" else "Mówisz do wszystkich")
@@ -926,6 +963,7 @@ object Engine {
         if (role != Role.COACH) return@execute
         val a = if (cid != null) athletes[cid] else null
         soloCid = if (a != null && a.status == "online") cid else null
+        soloName = if (soloCid != null) a?.name ?: "" else ""
         athletes.values.forEach { applySend(it) }
         snapshot(); changed()
         Notifier.beep(if (soloCid != null) "ptt" else "ptt_off")
@@ -982,12 +1020,18 @@ object Engine {
 
     fun switchRoom(code: String) = exec.execute {
         if (role != Role.COACH) { Prefs.setCurrentRoom(code); return@execute }
-        athletes.keys.toList().forEach { dropAthlete(it) }
-        dataLinks.values.toList().forEach { closeLink(it) }; dataLinks.clear()
-        Prefs.setCurrentRoom(code)
-        blockSet = Prefs.block(code)
-        connectSignal(PREFIX + code)
-        changed()
+        // osoby z dotychczasowego pokoju odzyskują dźwięk, zanim połączenia zostaną zamknięte (ponton trenera przechodzi z nim do nowego pokoju)
+        val wait = if (pontonOn()) { pontonBy.clear(); releasePonton(); 300L } else 0L
+        exec.schedule(Runnable { safe {
+            if (role != Role.COACH) { Prefs.setCurrentRoom(code); return@safe }
+            soloCid = null
+            athletes.keys.toList().forEach { dropAthlete(it) }
+            dataLinks.values.toList().forEach { closeLink(it) }; dataLinks.clear()
+            Prefs.setCurrentRoom(code)
+            blockSet = Prefs.block(code)
+            connectSignal(PREFIX + code)
+            changed()
+        } }, wait, TimeUnit.MILLISECONDS)
     }
     fun roomRenamed() = exec.execute { broadcastRoster(); changed() }
 
@@ -1054,10 +1098,7 @@ object Engine {
 
     fun reportSettings() = exec.execute { if (role == Role.ATHLETE) sendStatus() }
 
-    private fun voicePct(): Int = try {
-        val a = app.getSystemService(android.media.AudioManager::class.java); val st = Vol.stream(app)
-        a.getStreamVolume(st) * 100 / a.getStreamMaxVolume(st).coerceAtLeast(1)
-    } catch (_: Exception) { -1 }
+    private fun voicePct(): Int = try { Vol.pct(app) } catch (_: Exception) { -1 }
 
     /** Ustawienia, którymi może sterować trener – zgłaszane trenerowi razem z baterią. */
     private fun currentCfg() = JSONObject()
@@ -1077,12 +1118,7 @@ object Engine {
             "speaker" -> { Prefs.speaker = s == "true"; onMain { AudioRouter.apply() } }
             "mute" -> { athMuted = s == "true"; micOn = !athMuted; applyLocal() }
             "full_mute" -> { fullMute = s == "true"; applyLocal(); applyRemote() }
-            "voice_pct" -> s.toIntOrNull()?.let { pct -> onMain {
-                try {
-                    val a = app.getSystemService(android.media.AudioManager::class.java); val st = Vol.stream(app)
-                    a.setStreamVolume(st, (pct.coerceIn(0, 100) * a.getStreamMaxVolume(st) / 100).coerceAtLeast(1), 0); Vol.remember(app)
-                } catch (_: Exception) {}
-            } }
+            "voice_pct" -> s.toIntOrNull()?.let { pct -> onMain { try { Vol.set(app, pct.coerceIn(0, 100)) } catch (_: Exception) {} } }
             "gain" -> s.toDoubleOrNull()?.let { ed.putString("gain", it.coerceIn(0.0, 10.0).toString().removeSuffix(".0")).apply(); applyRemote() }
             "mic_gain" -> s.toFloatOrNull()?.let { ed.putString("mic_gain", it.coerceIn(0.25f, 4f).toString().removeSuffix(".0")).apply() }
             "talk_mode" -> if (s == "open" || s == "ptt") { ed.putString("talk_mode", s).apply(); pttActive = false; applyLocal() }
