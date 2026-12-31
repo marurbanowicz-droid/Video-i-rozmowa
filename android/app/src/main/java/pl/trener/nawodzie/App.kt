@@ -34,13 +34,14 @@ class App : Application() {
         Controls.init(this)
         Fonts.init(this)
         Parakeet.init(this)
+        FilmSound.init(this)
         NoteStore.init(this)
         val nm = getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel(SessionService.CHANNEL, "Sesja treningowa", NotificationManager.IMPORTANCE_LOW))
         nm.createNotificationChannel(NotificationChannel(UpdateReceiver.CHANNEL, "Aktualizacje", NotificationManager.IMPORTANCE_DEFAULT))
         StandbyService.channels(this)
         // dokończenie zapisu nagrań przerwanych w poprzedniej sesji (zamknięcie aplikacji, brak miejsca)
-        mainHandler.postDelayed({ try { CamRec.recover(this) } catch (_: Exception) {}; try { VoiceNote.recover(this) } catch (_: Exception) {} }, 1500)
+        mainHandler.postDelayed({ Thread { FilmSound.sweep(); FilmSound.clearPreviews() }.start(); try { CamRec.recover(this) } catch (_: Exception) {}; try { VoiceNote.recover(this) } catch (_: Exception) {} }, 1500)
     }
 }
 

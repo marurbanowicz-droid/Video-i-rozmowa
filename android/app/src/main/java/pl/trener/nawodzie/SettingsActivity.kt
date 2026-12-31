@@ -26,9 +26,9 @@ class SettingsFragment : PreferenceFragmentCompat(), SharedPreferences.OnSharedP
         val SECTIONS = listOf(
             Triple("rec", "Nagrywanie i obraz", "Jakość, proporcje, stabilizacja, synchronizacja dźwięku"),
             Triple("extra", "Trzymanie zawodnika i ostrzeżenia", "Kadr za zawodnikiem, zapas nagrań, przegrzanie, mikrofon, udostępnianie"),
-            Triple("look", "Wygląd i dotyk", "Kolor akcentu, wibracje"),
+            Triple("look", "Wygląd i dotyk", "Przyciski na dole ekranu, kolor akcentu, wibracje"),
             Triple("talk", "Rozmowa i przyciski", "Tryb rozmowy, przyciski głośności i słuchawek"),
-            Triple("snd", "Dźwięk i notatki", "Mikrofon, głośność, redukcja szumów, notatki głosowe"),
+            Triple("snd", "Dźwięk i notatki", "Wiatr w filmie, mikrofon, głośność, redukcja szumów, notatki głosowe"),
             Triple("net", "Połączenie i powiadomienia", "Jakość rozmowy, zużycie danych, sygnały, czuwanie w tle"),
             Triple("app", "Aplikacja", "Aktualizacja, bateria, zamykanie"),
             Triple("dev", "Narzędzia i diagnostyka", "Dla rozwoju aplikacji: kalibracja stabilizacji, zużycie procesora"))
@@ -39,6 +39,8 @@ class SettingsFragment : PreferenceFragmentCompat(), SharedPreferences.OnSharedP
     private var treePref: Preference? = null
     private var modelPref: Preference? = null
     private var queuePref: Preference? = null
+    private var windPref: Preference? = null
+    private var dockPref: Preference? = null
     private val pickTree = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocumentTree()) { u ->
         if (u != null) { NoteStore.setTree(requireContext(), u); refreshNotes() }
     }
@@ -136,6 +138,7 @@ class SettingsFragment : PreferenceFragmentCompat(), SharedPreferences.OnSharedP
         }
 
         val ui0 = cat("Wygląd i dotyk", "look")
+        if (coach) dockPref = ui0.action("Przyciski na dole ekranu", "—") { startActivity(android.content.Intent(requireContext(), DockActivity::class.java)) }
         ui0.list("accent", "Kolor akcentu", arrayOf("Malinowy", "Szałwia", "Terakota", "Ciepła szarość", "Żółty", "Własny kolor"),
             arrayOf("#D4707C", "#94AE97", "#C4907A", "#C9C2B8", "#F1E65C", "own"), "#D4707C")
         ui0.edit("accent_own", "Własny kolor", "").apply {
@@ -160,12 +163,21 @@ class SettingsFragment : PreferenceFragmentCompat(), SharedPreferences.OnSharedP
         talk.list("vol_down", "Przycisk głośności −", arrayOf("Zwykła głośność") + acts, arrayOf("volume") + actVals, if (coach) "record" else "volume")
         talk.action("Jak działają przyciski", "Działają też przy zgaszonym ekranie. Push-to-talk: przytrzymaj, aby mówić; w słuchawkach Bluetooth – kliknij, aby zacząć i kliknij ponownie, aby skończyć.") {}
 
+        if (coach) {
+            val fs = cat("Dźwięk filmu", "snd")
+            fs.list("film_wind", "Wycisz wiatr w filmie", arrayOf("Mocno", "Łagodnie", "Wcale"), arrayOf("strong", "light", "none"), "strong").apply {
+                summaryProvider = Preference.SummaryProvider<ListPreference> { p -> "${p.entry ?: "Mocno"}. Działa po zatrzymaniu nagrania, przed zapisem w Galerii. To samo menu może być przyciskiem na ekranie nagrywania (Wygląd i dotyk)." }
+            }
+            fs.sw("film_signals", "Zostaw gwizdek, trąbkę i pikanie", "Wyciszanie nie rusza stałych tonów.", true)
+            fs.action("Dźwięk nagrań", "Posłuchaj filmów z ostatnich 2 dni z wyciszaniem i bez, i zapisz wybraną wersję jako nowy film.") { startActivity(android.content.Intent(requireContext(), SoundActivity::class.java)) }
+            windPref = fs.action("Plik do wyciszania", "—") { if (!FilmSound.ready) FilmSound.fetch() }
+        }
         val snd = cat("Dźwięk", "snd")
         snd.list("mic_gain", "Wzmocnienie mikrofonu (Mic Gain)", arrayOf("0,5×", "0,75×", "1× (bez zmian)", "1,5×", "2×", "3×", "4× (może przesterowywać)"),
             arrayOf("0.5", "0.75", "1", "1.5", "2", "3", "4"), "1")
         snd.list("gain", "Głośność odbieranego głosu (wzmocnienie)", arrayOf("1× (bez wzmocnienia)", "2×", "3× (zalecane)", "4×", "6×", "8× (może przesterowywać)"), arrayOf("1", "2", "3", "4", "6", "8"), "3")
         if (coach) {
-            snd.sw("coach_noise", "Redukcja szumów w rozmowie", "Dotyczy tego, co słyszą zawodnicy. Nagranie wideo dostaje dźwięk bez redukcji.", false)
+            snd.sw("coach_noise", "Redukcja szumów w rozmowie", "Dotyczy tego, co słyszą zawodnicy. Dźwięk filmu ustawiasz wyżej.", false)
             snd.sw("rec_raw", "Nagranie bez redukcji szumów systemu", "Mikrofon bez filtrów telefonu – sygnał startu nie jest tłumiony. Działa po ponownym rozpoczęciu sesji. Używaj w słuchawkach (bez głośnika), żeby nie było echa.", false)
             snd.sw("coach_wind", "Filtr niskich tonów (wiatr)", "Tłumi dudnienie wiatru i silnika.", true)
             snd.sw("crosstalk", "Zawodnicy słyszą się nawzajem", "Każdy zawodnik łączy się z każdym – działa też z zawodnikami na stronie (iPhone).", true)
@@ -173,6 +185,7 @@ class SettingsFragment : PreferenceFragmentCompat(), SharedPreferences.OnSharedP
             snd.sw("ath_noise", "Redukcja szumów", null, true)
             snd.sw("ath_wind", "Filtr niskich tonów (wiatr)", "Tłumi dudnienie wiatru.", true)
         }
+        snd.action("Próba dźwięku", if (coach) "20 s nagrania ze słuchawek i z mikrofonu telefonu naraz. Pokaże, czy telefon może łapać gwizdek i pikanie własnym mikrofonem." else "20 s nagrania z wyciszaniem szumów i bez. Pokaże, ile telefon wycisza sam.") { activity?.let { MicTest.ask(it, coach) } }
 
         if (coach) {
             val nt = cat("Notatki głosowe", "snd")
@@ -231,7 +244,7 @@ class SettingsFragment : PreferenceFragmentCompat(), SharedPreferences.OnSharedP
             for ((id, t, sum) in SECTIONS) {
                 if (cats.none { it.second == id }) continue
                 top.addPreference(Preference(ctx).apply {
-                    title = t; summary = if (id == "look" && !coach) "$sum, blokada ekranu" else sum; isIconSpaceReserved = false
+                    title = t; summary = if (coach) sum else when (id) { "look" -> "Kolor akcentu, wibracje, blokada ekranu"; "snd" -> "Mikrofon, głośność, redukcja szumów"; else -> sum }; isIconSpaceReserved = false
                     setOnPreferenceClickListener {
                         parentFragmentManager.beginTransaction()
                             .replace(android.R.id.content, SettingsFragment().apply { arguments = Bundle().apply { putString("sec", id) } })
@@ -282,6 +295,8 @@ class SettingsFragment : PreferenceFragmentCompat(), SharedPreferences.OnSharedP
     private fun refreshNotes() {
         treePref?.summary = NoteStore.treeLabel().ifEmpty { "Nie wybrano. Wskaż w magazynie Obsidiana folder na notatki z wody (np. „Notatki z wody”)." }
         modelPref?.summary = Parakeet.status()
+        windPref?.summary = FilmSound.status()
+        dockPref?.summary = Prefs.dock.joinToString(", ") { DockItem.of(it).label }
         val q = NoteStore.list
         queuePref?.summary = if (q.isEmpty()) "Pusta – wszystkie notatki są zapisane." else "Czeka: ${q.size}. Dotknij, aby zobaczyć powód."
     }
@@ -344,7 +359,8 @@ class SettingsFragment : PreferenceFragmentCompat(), SharedPreferences.OnSharedP
         when (key) {
             "vol_up", "vol_down" -> { Controls.applyVolumeMode(); Engine.reportSettings() }
             "headset_action" -> Engine.reportSettings()
-            "note_what", "note_dest", "obsidian_tree", "parakeet_dl" -> {}
+            "note_what", "note_dest", "obsidian_tree", "parakeet_dl", "film_signals", "dock", "noise_all" -> {}
+            "film_wind" -> if (Prefs.filmWind != Wind.NONE) FilmSound.fetch()
             "openai_key" -> NoteStore.kick()
             "accent", "accent_own" -> {
                 if (Prefs.sp.getString("accent", "") == "own") {

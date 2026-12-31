@@ -2,4 +2,7 @@
 <!-- model mowy (ok. 670 MB) przekroczyłby limit kopii zapasowej -->
 <full-backup-content>
     <exclude domain="external" path="parakeet/" />
+    <exclude domain="file" path="rec/" />
+    <exclude domain="file" path="orig/" />
+    <exclude domain="file" path="model/" />
 </full-backup-content>

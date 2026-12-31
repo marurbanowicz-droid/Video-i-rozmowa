@@ -2,8 +2,14 @@
 <data-extraction-rules>
     <cloud-backup>
         <exclude domain="external" path="parakeet/" />
+        <exclude domain="file" path="rec/" />
+        <exclude domain="file" path="orig/" />
+        <exclude domain="file" path="model/" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="external" path="parakeet/" />
+        <exclude domain="file" path="rec/" />
+        <exclude domain="file" path="orig/" />
+        <exclude domain="file" path="model/" />
     </device-transfer>
 </data-extraction-rules>

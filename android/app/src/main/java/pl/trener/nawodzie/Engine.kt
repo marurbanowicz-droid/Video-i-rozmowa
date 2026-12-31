@@ -79,6 +79,8 @@ object Engine {
     @Volatile var sessionStart = 0L; private set
     /** Odbiornik surowego dźwięku z mikrofonu (PCM 16 bit) – używany przez nagrywanie. */
     @Volatile var pcmSink: ((ByteArray, Int, Int) -> Unit)? = null
+    /** Próba dźwięku ([MicTest]). */
+    @Volatile var testSink: ((ByteArray, Int, Int) -> Unit)? = null
 
     data class AthleteView(val cid: String, val name: String, val status: String, val muted: Boolean,
                            val sendOn: Boolean = true, val recvVol: Float = 1f, val sendVol: Float = 1f,
@@ -161,6 +163,7 @@ object Engine {
         var battery = -1
         var coach = false
         var cfg: Map<String, String> = emptyMap()   // ustawienia zawodnika zgłoszone przez jego aplikację
+        var noiseSent = false                       // wybór trenera z menu wyciszania już do niego dotarł
     }
     private val athletes = LinkedHashMap<String, Athlete>()
     private val dataLinks = HashMap<String, Link>()
@@ -281,11 +284,11 @@ object Engine {
         val d = buf.duplicate().order(java.nio.ByteOrder.LITTLE_ENDIAN)
         d.position(0)
         val n = d.limit()
-        val sink = pcmSink; val note = noteSink
-        if (sink != null || note != null) {
-            MicWatch.feed(d.asShortBuffer())
+        val sink = pcmSink; val note = noteSink; val test = testSink
+        if (sink != null || note != null || test != null) {
+            if (sink != null || note != null) MicWatch.feed(d.asShortBuffer())
             val copy = ByteArray(n); d.get(copy); d.position(0)
-            sink?.invoke(copy, rate, channels); note?.invoke(copy, rate, channels)
+            sink?.invoke(copy, rate, channels); note?.invoke(copy, rate, channels); test?.invoke(copy, rate, channels)
         }
         val g = if (role == Role.NONE) 1f else Prefs.micGain
         if (g == 1f) return
@@ -303,7 +306,7 @@ object Engine {
         }
         val a = JavaAudioDeviceModule.builder(app)
             .setUseHardwareAcousticEchoCanceler(!(Prefs.recRaw && coachUi))
-            .setUseHardwareNoiseSuppressor(ns && role == Role.ATHLETE && !athAsCoach)
+            .setUseHardwareNoiseSuppressor(role == Role.ATHLETE && !athAsCoach && JavaAudioDeviceModule.isBuiltInNoiseSuppressorSupported())     // włącza go i wyłącza makeLocalTrack
             .apply { if (Prefs.recRaw && coachUi) setAudioSource(if (android.os.Build.VERSION.SDK_INT >= 24) 9 else 6) }   // UNPROCESSED / VOICE_RECOGNITION
             // surowy dźwięk z mikrofonu: najpierw kopia do nagrania (bez wzmocnienia), potem wzmocnienie wysyłanego głosu
             .setAudioRecordDataCallback { format, channels, rate, buf -> onMicData(format, channels, rate, buf) }
@@ -316,6 +319,7 @@ object Engine {
 
     private fun makeLocalTrack(ns: Boolean, wind: Boolean) {
         val f = factory ?: return
+        if (role == Role.ATHLETE && !athAsCoach) try { adm?.setNoiseSuppressorEnabled(ns) } catch (_: Throwable) {}      // działa od razu, bez nowej sesji
         val mc = MediaConstraints()
         mc.mandatory.add(MediaConstraints.KeyValuePair("googEchoCancellation", "true"))
         mc.mandatory.add(MediaConstraints.KeyValuePair("googNoiseSuppression", ns.toString()))
@@ -686,6 +690,7 @@ object Engine {
                     if (c != null) {
                         val m = HashMap<String, String>(); c.keys().forEach { k -> m[k] = c.optString(k) }
                         if (m != it.cfg) { it.cfg = m; broadcastRoster() }
+                        syncNoise(it)
                         if (!pontonOn() && m["full_mute"] == "false") markPonton(it.cid, false)   // zawodnik potwierdził, że znów słyszy
                     }
                     snapshot(); changed()
@@ -1006,6 +1011,7 @@ object Engine {
 
     /** Zmienia ustawienie w aplikacji zawodnika (trener główny – bezpośrednio, drugi trener – przez trenera głównego). */
     fun setAthleteSetting(cid: String, key: String, value: String) = exec.execute {
+        if (key == "ath_noise") Prefs.sp.edit().putBoolean("noise_own_$cid", true).apply()       // ustawiony osobno: menu dla wszystkich go nie nadpisze po powrocie
         if (role == Role.COACH) {
             if (!sendTo(cid, JSONObject().put("t", "set").put("k", key).put("v", value))) {
                 val dl = dataLinks[cid]
@@ -1018,6 +1024,24 @@ object Engine {
             athChan()?.let { dcSend(it, JSONObject().put("t", "fwd").put("cid", cid).put("k", key).put("v", value)) }
                 ?: Notifier.toast("Brak kanału danych z trenerem głównym – ustawienie nie zostało wysłane")
         }
+    }
+
+    /** Wyciszanie szumów u wszystkich zawodników naraz. Kto jest bez zasięgu, dostanie zmianę po powrocie. */
+    fun setAthletesNoise(on: Boolean) = exec.execute {
+        val ed = Prefs.sp.edit().putBoolean("noise_all", on)
+        Prefs.sp.all.keys.filter { it.startsWith("noise_own_") }.forEach { ed.remove(it) }
+        ed.apply()
+        if (role == Role.COACH) {
+            for (a in athletes.values) { a.noiseSent = false; if (!a.coach && a.cfg.isNotEmpty()) syncNoise(a, force = true) }
+            snapshot(); changed(); broadcastRoster()
+        } else if (role == Role.ATHLETE && athAsCoach)
+            athChan()?.let { l -> for (r in athRoster) if (!r.coach && r.on) dcSend(l, JSONObject().put("t", "fwd").put("cid", r.id).put("k", "ath_noise").put("v", on.toString())) }
+    }
+    private fun syncNoise(a: Athlete, force: Boolean = false) {
+        val want = Prefs.athletesNoise ?: return
+        if (a.noiseSent || a.coach || (!force && Prefs.sp.contains("noise_own_${a.cid}"))) return
+        if (a.cfg["ath_noise"] == want.toString()) { a.noiseSent = true; return }
+        if (sendTo(a.cid, JSONObject().put("t", "set").put("k", "ath_noise").put("v", want.toString()))) { a.noiseSent = true; a.cfg = a.cfg + ("ath_noise" to want.toString()) }
     }
 
     fun switchRoom(code: String) = exec.execute {
