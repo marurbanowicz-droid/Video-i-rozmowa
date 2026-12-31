@@ -978,9 +978,9 @@ class CoachActivity : AppCompatActivity(), Engine.Ui {
                     text = initials(a.name)
                     background = GradientDrawable().apply {
                         cornerRadius = dp(12).toFloat()
-                        if (off) { setColor(Color.TRANSPARENT); setStroke(dp(1), LINE, dp(4).toFloat(), dp(3).toFloat()) } else setColor(if (solo) ACCENT else TILE)
+                        if (off) { setColor(Color.TRANSPARENT); setStroke(dp(1), if (solo) ACCENT else LINE, dp(4).toFloat(), dp(3).toFloat()) } else setColor(if (solo) ACCENT else TILE)
                     }
-                    setTextColor(if (off) MUT else if (solo) INK else TXT)
+                    setTextColor(if (off) (if (solo) ACCENT else MUT) else if (solo) INK else TXT)
                     contentDescription = "${a.name}${if (off) " – brak połączenia" else ""}: dotknij, aby wyciszyć; przytrzymaj, aby mówić tylko do tej osoby"
                     setOnClickListener { val m = a.muted; Engine.toggleAthleteMute(a.cid); if (m) Haptic.on() else Haptic.off() }
                     setOnLongClickListener { Engine.setSolo(if (solo) null else a.cid); Haptic.heavy(); true }
