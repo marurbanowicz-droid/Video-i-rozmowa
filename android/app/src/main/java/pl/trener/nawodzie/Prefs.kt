@@ -59,6 +59,8 @@ object Prefs {
         set(v) = sp.edit().putString("stab_mode", if (v == "horizon") "superh" else v).apply { if (v == "horizon" || v == "superh") putBoolean("stab_hlock", v == "horizon") }.apply()
     /** Siła wygładzania toru kamery (0,2 – słabe … 1,0 – mocne). */
     val stabSmooth: Double get() = (sp.getString("stab_smooth", "0.35") ?: "0.35").toDoubleOrNull()?.coerceIn(0.1, 1.5) ?: 0.35
+    /** Z ilu sekund liczone jest średnie położenie telefonu, za którym przesuwa się kadr (0 – kadr podąża od razu). */
+    val stabStand: Double get() = (sp.getString("stab_stand", "5") ?: "5").toDoubleOrNull()?.coerceIn(0.0, 15.0) ?: 5.0
     val stabTimeMs: Long get() = (sp.getString("stab_t_ms", "0") ?: "0").trim().toLongOrNull()?.coerceIn(-150, 150) ?: 0L
     /** Kierunek odczytu matrycy: 1 – od góry obrazu, -1 – od dołu, 0 – bez korekty „galaretki”. */
     val stabRs: Int get() = (sp.getString("stab_rs", "1") ?: "1").toIntOrNull()?.coerceIn(-1, 1) ?: 1

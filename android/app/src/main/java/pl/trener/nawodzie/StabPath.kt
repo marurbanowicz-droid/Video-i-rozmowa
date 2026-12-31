@@ -238,13 +238,67 @@ class HorizonLock {
 }
 
 // ======================================================================================
+// Kadr, który stoi
+// ======================================================================================
+/**
+ * Miejsce, w którym stoi kadr (osobno w bok i w pionie). Bujanie w tę i z powrotem go nie rusza: liczy się średnie położenie telefonu z ostatnich
+ * [span] sekund, a kadr przesuwa się dopiero, gdy ta średnia wyraźnie odejdzie – wtedy przechodzi na nią cały i znów staje.
+ * Prowadzenie w jedną stronę (za płynącym zawodnikiem) średnia widziałaby z opóźnieniem, więc im bardziej ruch jest jednokierunkowy,
+ * tym mocniej liczy się jego kierunek, a nie sama średnia.
+ */
+class Anchor(private val span: Double) {
+    private val t = ArrayDeque<Double>(); private val y = ArrayDeque<Double>()
+    private var low = 0.0; private var target = 0.0; private var going = false; private var speed = 0.0
+    var active = false; private set
+    fun reset() { active = false; t.clear(); y.clear(); going = false; speed = 0.0 }
+
+    /** Koniec wczytywania ruchu sprzed nagrania: kadr staje w średnim położeniu telefonu, a nie w chwilowym wychyleniu. */
+    fun settle() { if (y.isNotEmpty()) target = y.average(); going = false; speed = 0.0 }
+
+    /** [v] – kierunek telefonu, [room] – zapas kadru w tę stronę (rad). Zwraca kierunek, w którym ma stać kadr. */
+    fun next(now: Double, v: Double, room: Double): Double {
+        if (active && now - t.last() > 0.5) reset()
+        if (!active) { active = true; low = v; target = v }
+        val dt = if (t.isEmpty()) 0.0 else now - t.last()
+        low += (v - low) * (1 - exp(-dt / 0.15))              // drżenie ręki nie udaje bujania
+        t.addLast(now); y.addLast(low)
+        while (now - t.first() > span) { t.removeFirst(); y.removeFirst() }
+        val n = t.size; val len = now - t.first()
+        var mt = 0.0; var my = 0.0; var path = 0.0
+        for (i in 0 until n) { mt += t[i]; my += y[i]; if (i > 0) path += abs(y[i] - y[i - 1]) }
+        mt /= n; my /= n
+        var sty = 0.0; var stt = 0.0
+        for (i in 0 until n) { sty += (t[i] - mt) * (y[i] - my); stt += (t[i] - mt) * (t[i] - mt) }
+        val one = if (path > 1e-9) abs(y.last() - y.first()) / path else 0.0          // 1 – ruch w jedną stronę, 0 – bujanie
+        // zaraz po starcie nie wiadomo jeszcze, czy to bujanie: krótka historia nie wystarcza do przewidywania
+        val trust = ((one - 0.45) / 0.4).coerceIn(0.0, 1.0) * (len / min(1.5, span)).coerceAtMost(1.0)
+        val lead = (if (stt > 1e-9) sty / stt else 0.0) * trust          // prędkość prowadzenia w jedną stronę
+        // … ale nie dalej, niż telefon naprawdę doszedł w ostatniej chwili (po szybkim obrocie kadr by przestrzelił)
+        var last = 0.0; var ln = 0; for (i in n - 1 downTo 0) { if (now - t[i] > 0.6) break; last += y[i]; ln++ }
+        last /= ln
+        val aim = (my + lead * (now - mt)).let { if (lead > 0) min(it, max(my, last)) else max(it, min(my, last)) }
+        val d = aim - target
+        if (!going && abs(d) > ZONE * room) going = true
+        if (going) {
+            val want = (if (lead * d > 0) lead else 0.0) + d / FOLLOW; speed += (want - speed) * (1 - exp(-dt / 0.25)); target += speed * dt
+            if (abs(d) < 0.05 * room && abs(speed) < 0.1 * room && abs(lead) < 0.02 * room) { going = false; speed = 0.0 }
+        }
+        return target
+    }
+    private companion object {
+        const val ZONE = 0.30        // o jaką część zapasu średnia musi odejść, żeby kadr ruszył
+        const val FOLLOW = 0.8      // s – tak szybko kadr przechodzi w nowe miejsce
+    }
+}
+
+// ======================================================================================
 // Tor wirtualnej kamery
 // ======================================================================================
 /**
  * Orientacja telefonu w chwili klatki; [t] w sekundach, [m] telefon → świat, [elev] – wysokość z [HorizonLock],
- * [mate] – wskazany zawodnik, którego kadr ma się trzymać (patrz [Aim]).
+ * [mate] – wskazany zawodnik, którego kadr ma się trzymać (patrz [Aim]), [stand] – kierunek i wysokość, w których stoi kadr (patrz [Anchor]).
  */
-class PathSample(val t: Double, val m: DoubleArray, val elev: Double, val mate: Mate? = null) {
+class PathSample(val t: Double, val m: DoubleArray, val elev: Double, val mate: Mate? = null, val stand: DoubleArray? = null) {
     /** O ile (rad) cel kamery różni się od zwykłego: w bok i w górę. */
     internal var turn = 0.0; internal var lift = 0.0
 }
@@ -344,6 +398,7 @@ class PathSmoother(private val fc: Double) {
      * kadr oparty o granicę zapasu powtarzałby każde drgnięcie ręki.
      */
     private fun aims(w: List<PathSample>, lock: Boolean, mH: Double, mV: Double, high: Double) {
+        for (s in w) { s.turn = s.stand?.let { wrap(it[0] - yawOf(s.m)) } ?: 0.0; s.lift = if (lock) 0.0 else s.stand?.let { it[1] - elevOf(s.m) } ?: 0.0 }
         if (w.all { it.mate == null }) { side = 0.0; return }
         val ref = yawOf(w[0].m); val all = past.filter { it.t < w[0].t - 0.005 } + w
         val y = DoubleArray(all.size) { wrap(yawOf(all[it].m) - ref) }; val e = DoubleArray(all.size) { elevOf(all[it].m) }
@@ -360,10 +415,10 @@ class PathSmoother(private val fc: Double) {
             val yMid = if (ok) (y0 * s2 - y1 * s1) / det else y0 / s0; val eMid = if (ok) (e0 * s2 - e1 * s1) / det else e0 / s0
             val off = wrap(o.yaw - ref - yMid)
             if (i == 0) side = if (mH > 1e-6) off / mH else 0.0
-            s.turn = o.hold * (yMid + off.coerceIn(-ROOM * mH, ROOM * mH) - y[own])
-            val now = if (lock) s.elev else e[own]; val want = now.coerceIn(o.elev - edge * high, o.elev + edge * high)
+            s.turn = (1 - o.hold) * s.turn + o.hold * (yMid + off.coerceIn(-ROOM * mH, ROOM * mH) - y[own])
+            val now = if (lock) s.elev else e[own] + s.lift; val want = now.coerceIn(o.elev - edge * high, o.elev + edge * high)
             val lim = if (want > now) min(want, max(now, eMid + ROOM * mV)) else max(want, min(now, eMid - ROOM * mV))
-            s.lift = o.hold * (lim - now)
+            s.lift += o.hold * (lim - now)
         }
     }
 
