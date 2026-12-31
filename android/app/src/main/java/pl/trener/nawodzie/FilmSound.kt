@@ -222,10 +222,12 @@ object FilmSound {
         if (made.names.isEmpty() || Prefs.voiceWhere == "file") { i.o.put("voices_done", made.complete); store(i); return }
         for ((w, old) in i.saved(app)) {
             val first = i.o.optString("first", i.o.getJSONObject("saved").keys().next()) == w.key
-            val uri = film(i, w, old, if (first) i.suffix else "${i.suffix}_${w.file}") { true }.second
+            val (name, uri) = film(i, w, old, if (first) i.suffix else "${i.suffix}_${w.file}") { true }
             i.o.getJSONObject("saved").put(w.key, uri.toString()); store(i)
             if (CamRec.lastUri == old) CamRec.lastUri = uri
             try { app.contentResolver.delete(old, null, null) } catch (e: Exception) { Log.w(TAG, "stary film", e) }
+            // przy starym filmie o tej samej nazwie Android dopisał „(1)”
+            try { app.contentResolver.update(uri, android.content.ContentValues().apply { put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, name) }, null, null) } catch (e: Exception) { Log.w(TAG, "nazwa filmu", e) }
         }
         // dopiero teraz: zamknięcie aplikacji w trakcie nie zostawi filmu bez kompletu głosów
         i.o.put("voices_done", made.complete); store(i)
