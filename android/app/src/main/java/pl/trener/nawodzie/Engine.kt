@@ -163,7 +163,7 @@ object Engine {
         var battery = -1
         var coach = false
         var cfg: Map<String, String> = emptyMap()   // ustawienia zawodnika zgłoszone przez jego aplikację
-        var noiseSent = false                       // wybór trenera z menu wyciszania już do niego dotarł
+        var noiseSent = false                       // zawodnik potwierdził wybór trenera z menu wyciszania
     }
     private val athletes = LinkedHashMap<String, Athlete>()
     private val dataLinks = HashMap<String, Link>()
@@ -1047,11 +1047,15 @@ object Engine {
         } else if (role == Role.ATHLETE && athAsCoach)
             athChan()?.let { l -> for (r in athRoster) if (!r.coach && r.on) dcSend(l, JSONObject().put("t", "fwd").put("cid", r.id).put("k", "ath_noise").put("v", on.toString())) }
     }
+    /** Wysyła wybór trenera, aż aplikacja zawodnika potwierdzi go w swoich ustawieniach – polecenie wysłane w chwili zerwania łączności przepada. */
     private fun syncNoise(a: Athlete, force: Boolean = false) {
-        val want = Prefs.athletesNoise ?: return
-        if (a.noiseSent || a.coach || (!force && Prefs.sp.contains("noise_own_${a.cid}"))) return
-        if (a.cfg["ath_noise"] == want.toString()) { a.noiseSent = true; return }
-        if (sendTo(a.cid, JSONObject().put("t", "set").put("k", "ath_noise").put("v", want.toString()))) { a.noiseSent = true; a.cfg = a.cfg + ("ath_noise" to want.toString()) }
+        val want = (Prefs.athletesNoise ?: return).toString()
+        if (a.coach) return
+        if (!force) {
+            if (a.noiseSent || Prefs.sp.contains("noise_own_${a.cid}")) return
+            if (a.cfg["ath_noise"] == want) { a.noiseSent = true; return }
+        }
+        if (sendTo(a.cid, JSONObject().put("t", "set").put("k", "ath_noise").put("v", want))) a.cfg = a.cfg + ("ath_noise" to want)
     }
 
     fun switchRoom(code: String) = exec.execute {

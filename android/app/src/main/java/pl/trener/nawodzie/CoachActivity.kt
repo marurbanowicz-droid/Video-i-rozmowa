@@ -682,7 +682,7 @@ class CoachActivity : AppCompatActivity(), Engine.Ui {
         head("Szum w rozmowie")
         fun info(): String {
             val on = Engine.athletesView.filter { it.status == "online" && it.app && !it.coach }
-            return if (on.isEmpty()) "Zadziała, gdy zawodnicy się połączą" else "Włączone u ${on.count { (it.cfg["ath_noise"] ?: "true") == "true" }} z ${on.size} połączonych"
+            return if (on.isEmpty()) "Teraz nikt nie jest połączony" else "Włączone u ${on.count { (it.cfg["ath_noise"] ?: "true") == "true" }} z ${on.size} połączonych"
         }
         val sw = androidx.appcompat.widget.SwitchCompat(this).apply { isChecked = Prefs.athletesNoise ?: true; isClickable = false; isFocusable = false; importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO }
         val sub = label(info(), 11.5f, Fonts.semi, MUT).apply { gravity = Gravity.START }
@@ -1080,7 +1080,7 @@ class CoachActivity : AppCompatActivity(), Engine.Ui {
         stabBtn.contentDescription = "Stabilizacja obrazu: ${if (stab == "off") "wyłączona" else stabName(stab)}, wybierz tryb (przytrzymaj: szczegóły obrazu)"
         stabBtn.dim = CamRec.recording != null
         val wind = Prefs.filmWind
-        noiseBtn.active = wind != Wind.NONE; noiseBtn.label = if (wind == Wind.NONE) "Szum: wył." else "Szum: ${wind.label.lowercase()}"
+        noiseBtn.active = wind != Wind.NONE; noiseBtn.label = if (wind == Wind.NONE) "Szum" else wind.label
         noiseBtn.contentDescription = "Wyciszanie: wiatr w filmie ${wind.label.lowercase()}, otwórz menu"
         sourceBtn.icon = if (Prefs.speaker) R.drawable.ic_volume_up else R.drawable.ic_headset; sourceBtn.label = if (Prefs.speaker) "Głośnik" else "Słuchawki"
         sourceBtn.contentDescription = "Źródło dźwięku: ${sourceBtn.label}, przełącz"

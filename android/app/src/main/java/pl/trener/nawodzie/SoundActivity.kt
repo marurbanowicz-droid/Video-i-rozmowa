@@ -76,7 +76,7 @@ class SoundActivity : AppCompatActivity() {
         val seg = listOf(Wind.NONE, Wind.LIGHT, Wind.STRONG).map { w -> w to pill(w.label, TILE, TXT).apply { contentDescription = "Wyciszanie: ${w.label}"; setOnClickListener { Haptic.on(); pick(w) } } }
         val play = pill("Odtwórz", TXT, 0xFF0B1217.toInt()).apply { setOnClickListener { Haptic.tick(); player?.let { p -> if (p.playing) p.pause() else p.play() }; refresh() } }
         val time = text("", 13.5f, col(R.color.mut))
-        val state = text("", 13.5f, col(R.color.mut))
+        val state = text("", 13.5f, col(R.color.mut)).apply { visibility = View.GONE }
         val seek = SeekBar(this).apply {
             max = 1000; contentDescription = "Miejsce w nagraniu"
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
