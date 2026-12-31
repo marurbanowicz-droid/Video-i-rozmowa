@@ -810,7 +810,7 @@ object CamRec {
         // wiatr wycisza się przed zapisem w Galerii; bez modelu albo przy błędzie film dostaje oryginał
         val wind = Prefs.filmWind; val m16 = File(dir, "$base.m16"); val clean = FilmSound.forFilm(pcm, sr, ch, m16, File(dir, "$base.clean"), wind)
         val v16 = File(dir, "$base.v16")
-        if (!recovered) FilmVoice.await(started, 8_000)
+        if (recovered) FilmVoice.load() else FilmVoice.await(started, 8_000)
         val vo = FilmSound.voices(started, pcm, sr, ch, sound0, m16, v16)
         val track = FilmSound.withVoices(clean ?: pcm, sr, ch, v16, File(dir, "$base.mix"))
         val offMs = soundShift(sound0, tm?.firstCap ?: 0L) + Prefs.audioOffsetMs

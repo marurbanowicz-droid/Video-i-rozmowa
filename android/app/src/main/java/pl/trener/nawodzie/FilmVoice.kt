@@ -50,6 +50,7 @@ object FilmVoice {
     }
     fun filmStopped(id: Long) {
         val t = takes[id] ?: return
+        if (t.endNs != 0L) return
         t.endNs = ns(); if (live === t) live = null
         t.save(); lastCall = 0
         Engine.exec.execute { tickCoach() }
@@ -65,7 +66,7 @@ object FilmVoice {
             var any = false
             for (t in open) {
                 if (t === live) { if (a.cid !in Prefs.voiceOff) { Engine.voiceMsg(a.cid, JSONObject().put("t", "vr").put("id", t.id).put("on", true)); any = true } }
-                else if (t.who[a.cid]?.ended == false) { Engine.voiceMsg(a.cid, JSONObject().put("t", "vr").put("id", t.id).put("on", false).put("end", t.gapOf(a.cid)?.let { t.endNs + it } ?: 0L)); any = true }
+                else if (t.who[a.cid]?.ended == false) { Engine.voiceMsg(a.cid, JSONObject().put("t", "vr").put("id", t.id).put("on", false).put("end", t.gapOf(a.cid)?.takeIf { t.endNs > 1 }?.let { t.endNs + it } ?: 0L)); any = true }
             }
             if (any) Engine.voiceMsg(a.cid, JSONObject().put("t", "vc").put("a", ns()))
         }
@@ -152,7 +153,7 @@ object FilmVoice {
     }
 
     /** Start aplikacji: głosy z ostatnich 2 dni, starsze znikają. */
-    fun load() {
+    @Synchronized fun load() {
         for (d in root().listFiles() ?: return) try {
             val id = d.name.toLong()
             if (System.currentTimeMillis() - id > FilmSound.KEEP_MS) { takes.remove(id); d.deleteRecursively(); continue }
@@ -187,6 +188,7 @@ object FilmVoice {
                 if (!ok) { stopMic(); return }
                 var v = outs[id]
                 if (v == null) { stopMic(); v = VoiceOut(id); outs[id] = v; startMic(v); Engine.changed() }
+                else if (rec !== v && !v.ended) { stopMic(); startMic(v); Engine.changed() }       // po powrocie do pokoju albo ponownej zgodzie
                 v.heard = now()
             } else {
                 val v = outs[id] ?: return
