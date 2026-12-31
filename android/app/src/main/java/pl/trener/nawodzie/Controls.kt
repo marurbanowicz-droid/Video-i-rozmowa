@@ -258,12 +258,12 @@ object Vol {
     fun up(ctx: Context) {
         val a = am(ctx); val st = stream(ctx); val cur = a.getStreamVolume(st)
         if (cur < Controls.topVolume(st)) { try { a.setStreamVolume(st, cur + 1, 0) } catch (_: Exception) {}; remember(ctx) }
-        else GAINS.firstOrNull { it > Prefs.gain.toFloat() + 0.01f }?.let { setGain(it) }
+        else GAINS.firstOrNull { it > Prefs.gain.toFloat() + 0.01f }?.let { setGain(it); Notifier.toast(label(ctx)) }     // powyżej 100% rośnie wzmocnienie – skala na ekranie tego nie pokaże
     }
 
     fun down(ctx: Context) {
         val a = am(ctx); val g = Prefs.gain.toFloat()
-        if (g > 3.01f) GAINS.lastOrNull { it < g - 0.01f }?.let { setGain(it) }
+        if (g > 3.01f) GAINS.lastOrNull { it < g - 0.01f }?.let { setGain(it); Notifier.toast(label(ctx)) }
         else { val st = stream(ctx); try { a.setStreamVolume(st, (a.getStreamVolume(st) - 1).coerceAtLeast(1), 0) } catch (_: Exception) {}; remember(ctx) }
     }
 
