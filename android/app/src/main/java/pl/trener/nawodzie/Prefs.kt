@@ -98,6 +98,15 @@ object Prefs {
     val filmSignals get() = sp.getBoolean("film_signals", true)
     /** Wyciszanie szumów u zawodników z menu trenera (null – trener jeszcze go nie ustawiał, każdy ma swoje). */
     val athletesNoise: Boolean? get() = if (sp.contains("noise_all")) sp.getBoolean("noise_all", true) else null
+    /** Głos zawodników w filmie: czy, kogo pominąć (domyślnie nagrywają się wszyscy), gdzie zapisać (mix | file | both) i jak głośno. */
+    val voiceOn get() = sp.getBoolean("voice_on", true)
+    var voiceOff: Set<String>
+        get() = sp.getStringSet("voice_off", emptySet())?.toSet() ?: emptySet()
+        set(v) = sp.edit().putStringSet("voice_off", v.toSet()).apply()
+    val voiceWhere: String get() = sp.getString("voice_where", "mix") ?: "mix"
+    val voiceGain: Float get() = (sp.getString("voice_gain", "1") ?: "1").toFloatOrNull()?.coerceIn(0.1f, 4f) ?: 1f
+    /** Zawodnik: zgoda na nagrywanie głosu w filmach trenera. */
+    val voiceOk get() = sp.getBoolean("voice_ok", true)
     /** Cztery przyciski na dole ekranu trenera, od lewej. */
     var dock: List<String>
         get() = (sp.getString("dock", "") ?: "").split(",").filter { it in DockItem.KEYS }.distinct().takeIf { it.size == 4 } ?: DockItem.DEFAULT

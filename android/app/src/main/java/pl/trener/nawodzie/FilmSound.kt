@@ -87,7 +87,7 @@ object FilmSound {
     private val lock = Any()
 
     /** Model na całym nagraniu: PCM → mowa 16 kHz mono w pliku [dst]. Pracuje kawałkami. */
-    private fun analyse(pcm: File, sr: Int, ch: Int, dst: File, step: (Float) -> Unit) {
+    fun analyse(pcm: File, sr: Int, ch: Int, dst: File, step: (Float) -> Unit) {
         val tmp = File(dst.path + ".tmp")
         val den = OnlineSpeechDenoiser(null, OnlineSpeechDenoiserConfig(OfflineSpeechDenoiserModelConfig(
             dpdfnet = OfflineSpeechDenoiserDpdfNetModelConfig(model = model().path), numThreads = if (CamRec.recording != null) 1 else 2)))
@@ -142,6 +142,8 @@ object FilmSound {
         val suffix: String get() = o.optString("suffix")
         val pcm get() = File(dir, "o.pcm")
         val m16 get() = File(dir, "m.pcm")
+        val v16 get() = File(dir, "v.pcm")
+        val voices: List<String> get() = o.optJSONArray("voices")?.let { a -> (0 until a.length()).map { a.getString(it) } } ?: emptyList()
         val secs get() = pcm.length() / (2.0 * ch * maxOf(1, sr))
         val left get() = taken + KEEP_MS - System.currentTimeMillis()
         /** Wersje zapisane w Galerii, których plik nadal istnieje. */
@@ -154,14 +156,16 @@ object FilmSound {
     private fun root() = File(app.filesDir, "orig")
 
     /** Po udanym zapisie filmu przenosi oryginał do kopii na 2 dni. */
-    fun keep(taken: Long, pcm: File, sr: Int, ch: Int, m16: File, offMs: Long, suffix: String, saved: Wind, uri: Uri, utc: Long, json: String?) {
+    fun keep(taken: Long, pcm: File, sr: Int, ch: Int, m16: File, offMs: Long, suffix: String, saved: Wind, uri: Uri, utc: Long, json: String?, sound0: Long, v16: File, vo: FilmVoice.Made?) {
         if (!pcm.exists() || pcm.length() == 0L || sr <= 0) return
         try {
             val d = File(root(), "$taken").apply { mkdirs() }
             if (!pcm.renameTo(File(d, "o.pcm"))) return
             if (m16.exists()) m16.renameTo(File(d, "m.pcm"))
+            if (v16.exists()) v16.renameTo(File(d, "v.pcm"))
             File(d, "info.json").writeText(JSONObject().put("taken", taken).put("sr", sr).put("ch", ch).put("off", offMs).put("suffix", suffix)
-                .put("saved", JSONObject().put(saved.key, uri.toString())).put("utc", utc).put("json", json ?: "").toString())
+                .put("saved", JSONObject().put(saved.key, uri.toString())).put("utc", utc).put("json", json ?: "")
+                .put("t0", sound0).put("voices", org.json.JSONArray(vo?.names ?: emptyList<String>())).put("voices_done", vo?.complete ?: !FilmVoice.any(taken)).toString())
         } catch (e: Throwable) { Log.w(TAG, "keep", e) }
         sweep()
     }
@@ -185,13 +189,58 @@ object FilmSound {
     }
     private const val JOB = 4801
 
+    fun item(id: Long): Item? = try { Item(File(root(), "$id"), JSONObject(File(root(), "$id/info.json").readText())) } catch (_: Exception) { null }
+
+    // ---------------- głosy zawodników ----------------
+    /** Ścieżka głosów do filmu; gdy ustawienie tego chce, także osobny plik dźwiękowy. */
+    fun voices(id: Long, pcm: File, sr: Int, ch: Int, sound0: Long, m16: File, out: File): FilmVoice.Made? {
+        if (sr <= 0 || pcm.length() == 0L || !FilmVoice.any(id)) return null
+        return try {
+            synchronized(lock) {
+                if (ready && !m16.exists()) analyse(pcm, sr, ch, m16) {}        // mowa trenera jest potrzebna, żeby pominąć jego echo
+                FilmVoice.make(id, pcm.length() / (2L * ch) * Clean.SR / sr, sound0, m16, out)
+            }?.also { if (it.names.isNotEmpty() && Prefs.voiceWhere != "mix") voiceFile(id, out, it.names) }
+        } catch (e: Throwable) { Log.e(TAG, "voices", e); out.delete(); null }
+    }
+    private fun voiceFile(id: Long, v: File, names: List<String>) {
+        val t = File(app.cacheDir, "glosy_$id.m4a")
+        try {
+            VoiceNote.encodeM4a(v, Clean.SR, 1, t)
+            VoiceNote.saveFile(app, Muxer.fileName(id, "_glosy").removeSuffix(".mp4") + ".m4a", "audio/mp4", t, audio = true, sub = "Głosy")
+        } catch (e: Throwable) { Log.w(TAG, "plik głosów", e) } finally { t.delete() }
+    }
+    /** [film] z domieszanymi głosami albo bez zmian, gdy ich nie ma lub mają być tylko w osobnym pliku. */
+    fun withVoices(film: File, sr: Int, ch: Int, v: File, out: File): File {
+        if (!v.exists() || v.length() == 0L || Prefs.voiceWhere == "file" || sr <= 0) return film
+        return try { VoiceTrack.mix(film, sr, ch, v, out); out } catch (e: Throwable) { Log.e(TAG, "mix", e); out.delete(); film }
+    }
+
+    /** Brakujące głosy dotarły po zapisie: ten sam film z kompletem zastępuje poprzedni w Galerii. */
+    fun addVoices(i: Item) {
+        val made = voices(i.taken, i.pcm, i.sr, i.ch, i.o.optLong("t0"), i.m16, i.v16) ?: return
+        i.o.put("voices", org.json.JSONArray(made.names)).put("voices_done", made.complete); store(i)
+        if (made.names.isEmpty() || Prefs.voiceWhere == "file") return
+        for ((w, old) in i.saved(app)) {
+            val first = i.o.optString("first", i.o.getJSONObject("saved").keys().next()) == w.key
+            val uri = film(i, w, old, if (first) i.suffix else "${i.suffix}_${w.file}") { true }.second
+            i.o.getJSONObject("saved").put(w.key, uri.toString()); store(i)
+            if (CamRec.lastUri == old) CamRec.lastUri = uri
+            try { app.contentResolver.delete(old, null, null) } catch (e: Exception) { Log.w(TAG, "stary film", e) }
+        }
+        Notifier.toast("Film z ${java.text.SimpleDateFormat("HH:mm", java.util.Locale.US).format(java.util.Date(i.taken))} ma już głos: ${made.names.joinToString(", ")}")
+    }
+    private fun store(i: Item) = File(i.dir, "info.json").writeText(i.o.toString())
+
     /** Dźwięk w wersji [w] do odsłuchu: gotowy plik PCM (oryginał albo wyrenderowany do pamięci podręcznej). */
     fun preview(i: Item, w: Wind, step: (Float) -> Boolean): File? =
-        if (w == Wind.NONE) i.pcm else {
-            val f = File(File(app.cacheDir, "odsluch").apply { mkdirs() }, "${i.taken}_${w.key}_${Prefs.filmSignals}.pcm")
+        run {
+            val vo = i.v16.exists() && Prefs.voiceWhere != "file"
+            if (w == Wind.NONE && !vo) return i.pcm
+            val f = File(File(app.cacheDir, "odsluch").apply { mkdirs() }, "${i.taken}_${w.key}_${Prefs.filmSignals}_${if (vo) i.v16.lastModified() else 0}.pcm")
             if (f.length() == i.pcm.length()) f else {
-                val t = File(f.path + ".tmp")
-                make(i.pcm, i.sr, i.ch, i.m16, t, w, step)?.let { if (t.renameTo(f)) f else null }.also { t.delete() }
+                val t = File(f.path + ".tmp"); val m = File(f.path + ".mix")
+                val base = if (w == Wind.NONE) i.pcm else make(i.pcm, i.sr, i.ch, i.m16, t, w, step)
+                base?.let { b -> val r = if (vo) withVoices(b, i.sr, i.ch, i.v16, m) else b; if (r !== i.pcm && r.renameTo(f)) f else if (r === i.pcm) r else null }.also { t.delete(); m.delete() }
             }
         }
     fun clearPreviews() { File(app.cacheDir, "odsluch").deleteRecursively() }
@@ -199,8 +248,17 @@ object FilmSound {
     /** Nowy film w Galerii: ten sam obraz, ścieżka w wersji [w]. Zwraca nazwę pliku. */
     fun saveFilm(i: Item, w: Wind, step: (Float) -> Boolean): String {
         val src = i.saved(app).values.firstOrNull() ?: throw IllegalStateException("Filmu nie ma już w Galerii, więc nie ma obrazu do nowego pliku")
+        val (name, uri) = film(i, w, src, "${i.suffix}_${w.file}", step)
+        val s = i.o.optJSONObject("saved") ?: JSONObject()
+        if (!i.o.has("first")) i.o.put("first", s.keys().next())
+        s.put(w.key, uri.toString()); i.o.put("saved", s); store(i)
+        return name
+    }
+
+    /** Obraz z filmu [src], dźwięk w wersji [w] i głosy zawodników → nowy plik w Galerii. */
+    private fun film(i: Item, w: Wind, src: Uri, suffix: String, step: (Float) -> Boolean): Pair<String, Uri> {
         val snd = preview(i, w, step) ?: throw IllegalStateException(if (ready) "Nie udało się przygotować dźwięku" else "Brakuje pliku do wyciszania (10 MB)")
-        val suffix = "${i.suffix}_${w.file}"; val name = Muxer.fileName(i.taken, suffix)
+        val name = Muxer.fileName(i.taken, suffix)
         val utc = i.o.optLong("utc")
         val json = i.o.optString("json").takeIf { it.isNotEmpty() }?.replace(Muxer.fileName(i.taken, i.suffix), name)
         val stamp: ((java.io.FileDescriptor) -> Unit)? = if (utc > 0 && json != null && Prefs.mp4Meta) { fd -> Mp4Stamp.apply(fd, utc, json) } else null
@@ -209,9 +267,7 @@ object FilmSound {
             val t = File(app.cacheDir, "${i.taken}.json"); t.writeText(json)
             VoiceNote.saveFile(app, name.removeSuffix(".mp4") + ".json", "application/json", t, audio = false, sub = "Czas nagrań"); t.delete()
         } catch (e: Throwable) { Log.w(TAG, "json", e) }
-        val s = i.o.optJSONObject("saved") ?: JSONObject(); s.put(w.key, uri.toString()); i.o.put("saved", s)
-        File(i.dir, "info.json").writeText(i.o.toString())
-        return name
+        return name to uri
     }
 }
 

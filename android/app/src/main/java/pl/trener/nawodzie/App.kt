@@ -41,7 +41,7 @@ class App : Application() {
         nm.createNotificationChannel(NotificationChannel(UpdateReceiver.CHANNEL, "Aktualizacje", NotificationManager.IMPORTANCE_DEFAULT))
         StandbyService.channels(this)
         // dokończenie zapisu nagrań przerwanych w poprzedniej sesji (zamknięcie aplikacji, brak miejsca)
-        mainHandler.postDelayed({ Thread { FilmSound.sweep(); FilmSound.clearPreviews() }.start(); try { CamRec.recover(this) } catch (_: Exception) {}; try { VoiceNote.recover(this) } catch (_: Exception) {} }, 1500)
+        mainHandler.postDelayed({ Thread { FilmSound.sweep(); FilmSound.clearPreviews(); FilmVoice.load() }.start(); try { CamRec.recover(this) } catch (_: Exception) {}; try { VoiceNote.recover(this) } catch (_: Exception) {} }, 1500)
     }
 }
 

@@ -81,6 +81,10 @@ object Engine {
     @Volatile var pcmSink: ((ByteArray, Int, Int) -> Unit)? = null
     /** Próba dźwięku ([MicTest]). */
     @Volatile var testSink: ((ByteArray, Int, Int) -> Unit)? = null
+    /** Głos zawodnika do filmu trenera ([FilmVoice]). */
+    @Volatile var voiceSink: ((ByteArray, Int, Int) -> Unit)? = null
+    /** Czy głos z mikrofonu jest teraz wysyłany. */
+    val talking: Boolean get() = localEnabled()
 
     data class AthleteView(val cid: String, val name: String, val status: String, val muted: Boolean,
                            val sendOn: Boolean = true, val recvVol: Float = 1f, val sendVol: Float = 1f,
@@ -226,6 +230,7 @@ object Engine {
         connectSignal(PREFIX + Prefs.currentRoom().code)
         timers += exec.scheduleAtFixedRate({ safe { checkAthletes() } }, 2, 2, TimeUnit.SECONDS)
         timers += exec.scheduleAtFixedRate({ safe { broadcastRoster() } }, 10, 10, TimeUnit.SECONDS)
+        timers += exec.scheduleAtFixedRate({ safe { FilmVoice.tickCoach() } }, 1000, 500, TimeUnit.MILLISECONDS)
         timers += exec.scheduleAtFixedRate({ safe { pollStats() } }, 2, 2, TimeUnit.SECONDS)
         timers += exec.scheduleAtFixedRate({ safe { Prefs.touchSession(); Prefs.lastSession = now() } }, 60, 60, TimeUnit.SECONDS)
         changed()
@@ -249,6 +254,7 @@ object Engine {
         ice = buildIce()
         connectSignal(athPeerId)
         timers += exec.scheduleAtFixedRate({ safe { athWatchdog() } }, 3, 3, TimeUnit.SECONDS)
+        if (!asCoach) timers += exec.scheduleAtFixedRate({ safe { FilmVoice.tickAthlete({ voiceSend(it) }, { voiceRoom() }) } }, 1000, 200, TimeUnit.MILLISECONDS)
         timers += exec.scheduleAtFixedRate({ safe { pollStats() } }, 2, 2, TimeUnit.SECONDS)
         timers += exec.scheduleAtFixedRate({ safe { Prefs.touchSession(); Prefs.lastSession = now() } }, 60, 60, TimeUnit.SECONDS)
         changed()
@@ -262,7 +268,7 @@ object Engine {
     }
 
     private fun teardown() {
-        timers.forEach { it.cancel(false) }; timers.clear()
+        timers.forEach { it.cancel(false) }; timers.clear(); FilmVoice.sessionEnd()
         reconnectF?.cancel(false); reconnectF = null
         role = Role.NONE; fullMute = false; allMute = false; pttActive = false; soloCid = null; athAsCoach = false; noteMute = false; blockSet = emptySet()
         links.values.toList().forEach { closeLink(it) }
@@ -284,11 +290,11 @@ object Engine {
         val d = buf.duplicate().order(java.nio.ByteOrder.LITTLE_ENDIAN)
         d.position(0)
         val n = d.limit()
-        val sink = pcmSink; val note = noteSink; val test = testSink
-        if (sink != null || note != null || test != null) {
+        val sink = pcmSink; val note = noteSink; val test = testSink; val voice = voiceSink
+        if (sink != null || note != null || test != null || voice != null) {
             if (sink != null || note != null) MicWatch.feed(d.asShortBuffer())
             val copy = ByteArray(n); d.get(copy); d.position(0)
-            sink?.invoke(copy, rate, channels); note?.invoke(copy, rate, channels); test?.invoke(copy, rate, channels)
+            sink?.invoke(copy, rate, channels); note?.invoke(copy, rate, channels); test?.invoke(copy, rate, channels); voice?.invoke(copy, rate, channels)
         }
         val g = if (role == Role.NONE) 1f else Prefs.micGain
         if (g == 1f) return
@@ -587,6 +593,7 @@ object Engine {
             override fun onStateChange() { val st = dc.state(); exec.execute { if (!l.closed) safe { onDcState(l, st) } } }
             override fun onMessage(buf: DataChannel.Buffer) {
                 val b = ByteArray(buf.data.remaining()); buf.data.get(b)
+                if (VoicePiece.isVoice(b)) { exec.execute { if (!l.closed && role == Role.COACH) l.cid?.let { c -> safe { FilmVoice.piece(c, b) } } }; return }
                 val text = String(b, Charsets.UTF_8)
                 exec.execute { if (!l.closed) safe { onDcMessage(l, text) } }
             }
@@ -600,6 +607,15 @@ object Engine {
         if (dc.state() != DataChannel.State.OPEN) return
         try { dc.send(DataChannel.Buffer(ByteBuffer.wrap(o.toString().toByteArray(Charsets.UTF_8)), true)) } catch (_: Exception) {}
     }
+
+    /** Wiadomość do zawodnika w sprawie głosu w filmie (tylko wątek silnika). */
+    fun voiceMsg(cid: String, o: JSONObject) { sendTo(cid, o) }
+    private fun voiceSend(b: ByteArray): Boolean {
+        val dc = athChan()?.dc ?: return false
+        return try { dc.send(DataChannel.Buffer(ByteBuffer.wrap(b), true)) } catch (_: Exception) { false }
+    }
+    /** Głos do filmu nie może wypierać rozmowy: w kolejce kanału najwyżej ok. 2 sekundy dźwięku. */
+    private fun voiceRoom(): Boolean = try { (athChan()?.dc?.bufferedAmount() ?: Long.MAX_VALUE) < 16_000 } catch (_: Exception) { false }
 
     private fun closeLink(l: Link?) {
         if (l == null || l.closed) return
@@ -705,6 +721,7 @@ object Engine {
                     }
                     snapshot(); changed()
                 }
+                "vc", "vs" -> l.cid?.let { c -> FilmVoice.fromAthlete(c, athletes[c]?.name ?: "Zawodnik", o) }
                 "blk" -> if (athletes[l.cid]?.coach == true) applyHears(o.optString("l"), o.optString("s"), o.optBoolean("on", true))
                 // drugi trener steruje zawodnikiem przez trenera głównego
                 "fwd" -> if (athletes[l.cid]?.coach == true) {
@@ -1218,6 +1235,7 @@ object Engine {
                 val t = o.optString("turn")
                 if (t.isNotEmpty() && t != Prefs.turnUrl) { Prefs.sp.edit().putString("turn_url", t).apply(); refreshIce() }
             }
+            "vr", "vc", "va" -> if (!athAsCoach) FilmVoice.fromCoach(o) { m -> dcSend(l, m) }
             "vol" -> { athCoachVol = o.optDouble("v", 1.0).toFloat().coerceIn(0f, 3f); applyRemote() }
             "roster" -> {
                 athRoomName = o.optString("room")

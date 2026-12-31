@@ -152,7 +152,7 @@ object VoiceNote {
     }
 
     /** PCM 16-bit → AAC w kontenerze .m4a (64 kb/s – wystarczy dla mowy). */
-    private fun encodeM4a(pcm: File, sr: Int, ch: Int, dst: File) {
+    fun encodeM4a(pcm: File, sr: Int, ch: Int, dst: File) {
         val fmt = MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_AAC, sr, ch).apply {
             setInteger(MediaFormat.KEY_AAC_PROFILE, MediaCodecInfo.CodecProfileLevel.AACObjectLC)
             setInteger(MediaFormat.KEY_BIT_RATE, 64_000 * ch)
