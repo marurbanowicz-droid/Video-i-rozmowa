@@ -206,7 +206,7 @@ object FilmSound {
         val t = File(app.cacheDir, "glosy_$id.m4a")
         try {
             VoiceNote.encodeM4a(v, Clean.SR, 1, t)
-            VoiceNote.saveFile(app, Muxer.fileName(id, "_glosy").removeSuffix(".mp4") + ".m4a", "audio/mp4", t, audio = true, sub = "Głosy")
+            VoiceNote.saveFile(app, Muxer.fileName(id, "_glosy").removeSuffix(".mp4") + ".m4a", "audio/mp4", t, audio = true, sub = "Głosy", replace = true)
         } catch (e: Throwable) { Log.w(TAG, "plik głosów", e) } finally { t.delete() }
     }
     /** [film] z domieszanymi głosami albo bez zmian, gdy ich nie ma lub mają być tylko w osobnym pliku. */
@@ -269,7 +269,7 @@ object FilmSound {
         val uri = Muxer.again(app, src, snd, i.sr, i.ch, i.offMs, i.taken, suffix, stamp) ?: throw IllegalStateException("Nie udało się zapisać filmu")
         if (json != null) try {
             val t = File(app.cacheDir, "${i.taken}.json"); t.writeText(json)
-            VoiceNote.saveFile(app, name.removeSuffix(".mp4") + ".json", "application/json", t, audio = false, sub = "Czas nagrań"); t.delete()
+            VoiceNote.saveFile(app, name.removeSuffix(".mp4") + ".json", "application/json", t, audio = false, sub = "Czas nagrań", replace = true); t.delete()
         } catch (e: Throwable) { Log.w(TAG, "json", e) }
         return name to uri
     }

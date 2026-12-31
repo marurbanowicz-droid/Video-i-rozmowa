@@ -28,9 +28,15 @@ object FilmVoice {
         @Volatile var busy = false
         @Volatile var tries = 0
         val complete get() = who.values.all { it.ended }
-        fun save() { try { File(dir, "info.json").writeText(JSONObject().put("end", endNs).put("boot", boot()).put("names", JSONObject(names as Map<*, *>)).put("gaps", JSONObject().also { g -> for (c in names.keys) gapOf(c)?.let { g.put(c, it) } }).toString()) } catch (e: Exception) { Log.w(TAG, "save", e) } }
+        fun save() { try { File(dir, "info.json").writeText(JSONObject().put("end", endNs).put("boot", boot()).put("names", JSONObject(names as Map<*, *>)).put("gaps", JSONObject().also { g -> for (c in names.keys) best(c)?.let { g.put(c, org.json.JSONArray().put(it.first).put(it.second)) } }).toString()) } catch (e: Exception) { Log.w(TAG, "save", e) } }
         var oldGaps: JSONObject? = null
-        fun gapOf(c: String): Long? = gaps[c]?.gap ?: oldGaps?.takeIf { it.has(c) }?.getLong(c)
+        fun gapOf(c: String): Long? = best(c)?.first
+        /** Różnica zegarów i jej niepewność: dokładniejsza z zapisanej przy filmie i mierzonej teraz (po ponownym włączeniu telefonu obowiązuje zapisana). */
+        fun best(c: String): Pair<Long, Long>? {
+            val old = oldGaps?.optJSONArray(c)?.let { it.getLong(0) to it.getLong(1) }
+            val new = gaps[c]?.let { g -> g.gap?.let { it to g.error } }
+            return if (old == null) new else if (new == null || new.second >= old.second || kotlin.math.abs(new.first - old.first) > 5_000_000_000L) old else new
+        }
     }
     /** Chwila włączenia telefonu – zegar, na którym opierają się czasy, zaczyna się wtedy od zera. */
     private fun boot() = (System.currentTimeMillis() - now()) / 60_000
@@ -130,7 +136,7 @@ object FilmVoice {
                     if (!VoiceTrack.lay(v.f, x, n, t0, gap)) continue
                     FilmSound.analyse(x, Clean.SR, 1, d) {}
                     val s = VoiceTrack.add(if (Prefs.athletesNoise == false) x else d, d, coach, sum, Prefs.voiceGain)
-                    Log.i(TAG, "${t.names[cid]}: %.1f s mowy, zegar ±%d ms".format(s, (gaps[cid]?.error ?: 0) / 1_000_000))
+                    Log.i(TAG, "${t.names[cid]}: %.1f s mowy, zegar ±%d ms".format(s, (t.best(cid)?.second ?: 0) / 1_000_000))
                     if (s > 0) names.add(t.names[cid] ?: "Zawodnik")
                 } finally { x.delete(); d.delete() }
             }

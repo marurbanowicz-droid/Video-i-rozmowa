@@ -119,7 +119,7 @@ object VoiceNote {
     }
 
     /** Zapisuje plik w „Dokumenty/TrenerNaWodzie/Notatki”; gdy system nie pozwala na dźwięk w Dokumentach – w Nagraniach. */
-    fun saveFile(ctx: Context, name: String, mime: String, src: File, audio: Boolean, sub: String = "Notatki"): Uri? {
+    fun saveFile(ctx: Context, name: String, mime: String, src: File, audio: Boolean, sub: String = "Notatki", replace: Boolean = false): Uri? {
         val rel = "Documents/TrenerNaWodzie/$sub"
         if (Build.VERSION.SDK_INT >= 29) {
             val attempts = buildList {
@@ -134,6 +134,8 @@ object VoiceNote {
                         put(MediaStore.MediaColumns.DISPLAY_NAME, name); put(MediaStore.MediaColumns.MIME_TYPE, mime)
                         put(MediaStore.MediaColumns.RELATIVE_PATH, path); put(MediaStore.MediaColumns.IS_PENDING, 1)
                     }
+                    // nowa wersja tego samego pliku: bez usunięcia starej Android dopisałby do nazwy „(1)”
+                    if (replace) ctx.contentResolver.delete(coll, "${MediaStore.MediaColumns.DISPLAY_NAME}=? AND ${MediaStore.MediaColumns.RELATIVE_PATH}=?", arrayOf(name, "$path/"))
                     uri = ctx.contentResolver.insert(coll, cv) ?: continue
                     ctx.contentResolver.openOutputStream(uri)!!.use { o -> FileInputStream(src).use { it.copyTo(o) } }
                     ctx.contentResolver.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
