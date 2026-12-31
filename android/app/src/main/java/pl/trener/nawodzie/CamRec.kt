@@ -2,12 +2,17 @@ package pl.trener.nawodzie
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.graphics.Rect
 import android.hardware.camera2.CameraCharacteristics
+import android.hardware.camera2.CameraManager
 import android.hardware.camera2.CaptureRequest
+import android.hardware.camera2.params.MeteringRectangle
 import android.util.Range
 import android.util.Size
 import android.graphics.SurfaceTexture
+import androidx.camera.camera2.interop.Camera2CameraControl
 import androidx.camera.camera2.interop.Camera2CameraInfo
+import androidx.camera.camera2.interop.CaptureRequestOptions
 import androidx.camera.core.CameraInfo
 import android.net.Uri
 import android.util.Log
@@ -15,6 +20,8 @@ import android.view.Surface
 import androidx.camera.camera2.interop.Camera2Interop
 import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
+import androidx.camera.core.CameraState
+import androidx.camera.core.ZoomState
 import androidx.camera.core.Preview
 import androidx.camera.core.AspectRatio
 import androidx.camera.core.CameraEffect
@@ -33,6 +40,7 @@ import androidx.camera.video.VideoCapture
 import androidx.camera.video.VideoRecordEvent
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.Observer
 import java.io.BufferedOutputStream
 import java.io.File
 import java.io.FileOutputStream
@@ -57,6 +65,12 @@ object CamRec {
     private var rotation = Surface.ROTATION_0
 
     @Volatile var recording: Recording? = null; private set
+    @Volatile private var stopAt = 0L
+    /**
+     * Czy klatki mają jeszcze trafiać do kodera filmu. Po zatrzymaniu aparat podaje ich jeszcze kilka, a koder może ich już nie odbierać –
+     * wysyłanie mogłoby zablokować wątek, który rysuje też podgląd.
+     */
+    val filming: Boolean get() = recording != null && (stopAt == 0L || android.os.SystemClock.elapsedRealtime() - stopAt < 250)
     @Volatile var recStartedAt = 0L; private set
     private val saving = AtomicInteger(0)
     /** Trwa zapisywanie wcześniejszych nagrań w Galerii (w tle – nie blokuje kolejnego nagrania). */
@@ -95,10 +109,11 @@ object CamRec {
     }
     private var lastZoomKey = ""
     private var stabFx: List<StabEffect> = emptyList()
+    private var engine: StabEngine? = null
     /** Orientacja ekranu (podgląd) i orientacja nagrania (zamrożona na czas nagrywania) – dla trybów Horyzont. */
     @Volatile var uiRotation = Surface.ROTATION_0; private set
     @Volatile var videoRotation = Surface.ROTATION_0; private set
-    /** Opóźnienie obrazu w nagraniu (Horyzont płynny) – ustawiane przez efekt stabilizacji. */
+    /** Opóźnienie obrazu w nagraniu (wyprzedzenie stabilizacji) – ustawiane przez [StabEngine]. */
     @Volatile var videoDelayMs = 0
     private var overlay: OverlayEffect? = null
     private val overlayThread by lazy { android.os.HandlerThread("watermark").apply { start() } }
@@ -113,13 +128,45 @@ object CamRec {
     /** Aktualny zoom (czytany przez tryb Sport z innego wątku). */
     @Volatile var curZoom = 1f; private set
     val sportActive get() = stabFx.isNotEmpty()
-    private fun releaseStab() { stabFx.forEach { it.processor.release() }; stabFx = emptyList() }
-    private fun modeSuffix(m: String) = when (m) { "super" -> "_SUPER"; "superh" -> "_SUPERH"; "eis" -> "_EIS"; else -> "" } +
+    private fun releaseStab() { engine?.release(); engine = null; stabFx = emptyList() }
+    private fun modeSuffix(m: String) = when (m) { "super" -> "_SUPER"; "superh" -> if (Prefs.stabHLock) "_HORYZONT" else "_SUPERH"; "eis" -> "_EIS"; else -> "" } +
         (if ((m == "super" || m == "superh") && Prefs.stabRawCal) "_KALIBRACJA" else "")
+
+    // Zabezpieczenia: gdy telefon nie przyjmie większego obrazu z aparatu albo karta graficzna odmówi pracy, wracamy do prostszego układu.
+    private var bigFailed = false
+    private var stabFailed = false
+    private var bindAt = 0L
+    private val watchR = object : Runnable {
+        override fun run() {
+            val g = engine ?: return
+            if (g.failed) {
+                stabFailed = true
+                Notifier.toast("Ten tryb stabilizacji jest niedostępny na tym telefonie – używam zwykłego obrazu")
+                rebind(); return
+            }
+            if (g.lastFrameMs > 0) return                                      // obraz płynie
+            if (!uiVisible) bindAt = android.os.SystemClock.elapsedRealtime()    // bez ekranu aparat może nie pracować
+            if (android.os.SystemClock.elapsedRealtime() - bindAt < 4_000L) { mainHandler.postDelayed(this, 500); return }
+            if (g.bigUsed) { Log.w(TAG, "brak obrazu przy dużym strumieniu"); bigFailed = true; rebind() }
+        }
+    }
+    /** Silnik stabilizacji zgłasza serię błędów – sprawdzenie i ewentualny powrót do zwykłego obrazu. */
+    fun engineTrouble() { mainHandler.post(watchR) }
+    private val stateObs = Observer<CameraState> { st ->
+        if (st.error?.code == CameraState.ERROR_STREAM_CONFIG && engine?.bigUsed == true && !bigFailed) {
+            Log.w(TAG, "aparat nie przyjął dużego strumienia"); bigFailed = true; mainHandler.post { rebind() }
+        }
+    }
+    private val zoomObs = Observer<ZoomState> { zs ->
+        curZoom = zs.zoomRatio
+        val k = "${zs.minZoomRatio}-${zs.maxZoomRatio}"
+        if (k != lastZoomKey) { lastZoomKey = k; notifyChange() }
+    }
 
     // ---------------- zoom wirtualny (tryby SUPER) ----------------
     // Użytkownik ustawia zoom „jak na głównym obiektywie” (E). Aplikacja dobiera zoom aparatu (cz) tak, żeby
-    // zostawić zapas kadru ok. 1,8× na stabilizację: najpierw obiektyw szeroki, przy zbliżeniu główny.
+    // zostawić zapas kadru co najmniej ok. 1,8× na stabilizację: najpierw obiektyw szeroki, przy zbliżeniu główny i tele.
+    // W nagraniu aparat zostaje na własnym zoomie obiektywu, a resztę zbliżenia robi aplikacja – zapas jest wtedy kilka razy większy.
     private const val K_NOM = 1.8
     private const val K_MIN = 1.5
     private const val E_MAX = 20.0
@@ -134,11 +181,67 @@ object CamRec {
     @Volatile var fpsOptions: List<Int> = emptyList(); private set
     /** Najwyższa liczba klatek przy rozdzielczości HD / FHD / UHD (z danych aparatu; 0 = nieznana). */
     @Volatile var fpsMaxByQuality: Map<String, Int> = emptyMap(); private set
+    /** Telefon udostępnia aplikacjom stabilizację elektroniczną. */
+    @Volatile var eisSupported = false; private set
     /** Największa rozdzielczość, jaką aparat udostępnia aplikacjom, np. "7680×4320". */
     @Volatile var maxSizeText = ""; private set
     @Volatile var fpsActive = 0; private set
     private var fpsFailed = false
     @Volatile private var curPw: PcmWriter? = null
+    /** Obiektywy telefonu (null – nieznane: zoom aparatu dobierany zawsze ze stałym zapasem). */
+    private var lenses: Lenses? = null
+    /** Zoom, o który ostatnio poproszono aparat. */
+    @Volatile var camZoom = 1f; private set
+    private var easing = false
+    private val czR = Runnable { stepCz() }
+
+    private fun wantCz(): Float {
+        val e = userZoom.toDouble(); val l = lenses; val g = engine
+        val z = if (l != null && g != null && recording != null) l.camera(e, maxOf(g.streamLong, 1), filmLong(), K_NOM, zCzMax.toDouble()) else e / (zR * zK)
+        return z.toFloat().coerceIn(zCzMin, zCzMax)
+    }
+    private fun filmLong(): Int { val w = Prefs.aspect == "16:9"; return when (Prefs.quality) { "HD" -> if (w) 1280 else 960; "UHD" -> if (w) 3840 else 4000; else -> if (w) 1920 else 1440 } }
+
+    /** Zoom aparatu dla obecnego zoomu użytkownika. Przejście podgląd ↔ nagranie i zmiana obiektywu w nagraniu idą w kilku krokach, nie skokiem. */
+    private fun stepCz() {
+        mainHandler.removeCallbacks(czR)
+        val t = wantCz(); val r = t / camZoom
+        val n = if (!easing) t else if (r > 1.15f) camZoom * 1.15f else if (r < 1 / 1.15f) camZoom / 1.15f else t
+        if (n == t) easing = recording != null
+        if (n != camZoom) { camZoom = n; camera?.cameraControl?.setZoomRatio(n) }
+        if (n == t || recording == null) applyMeter()
+        if (n != t) mainHandler.postDelayed(czR, 33)
+    }
+
+    // ---------------- pomiar światła i ostrość ----------------
+    // W nagraniu aparat daje cały obraz obiektywu, a film to jego środek. Pomiar światła i ostrość ograniczamy do środka,
+    // żeby jasność i ostrość zawodnika były takie same jak na podglądzie przed nagraniem.
+    private var meterNow = 1.0
+    private var meterAt = 0L
+    private val meterR = Runnable { applyMeter() }
+    private fun applyMeter() {
+        mainHandler.removeCallbacks(meterR)
+        val cam = camera ?: return
+        if (android.os.Build.VERSION.SDK_INT < 30) return
+        val s = if (lenses != null && recording != null) (K_NOM * zR * camZoom / userZoom).coerceIn(0.06, 1.0) else 1.0
+        val w = if (s > 0.85) 1.0 else s
+        if (w == meterNow || (w < 1.0 && meterNow < 1.0 && Math.abs(w / meterNow - 1) < 0.12)) return
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (w < 1.0 && now - meterAt < 250) { mainHandler.postDelayed(meterR, 260); return }
+        meterAt = now; meterNow = w
+        try {
+            val ctl = Camera2CameraControl.from(cam.cameraControl)
+            if (w >= 1.0) { ctl.clearCaptureRequestOptions(); return }
+            val ci = Camera2CameraInfo.from(cam.cameraInfo)
+            val a = ci.getCameraCharacteristic(CameraCharacteristics.SENSOR_INFO_ACTIVE_ARRAY_SIZE) ?: return
+            val dx = (a.width() * w / 2).toInt(); val dy = (a.height() * w / 2).toInt(); val cx = a.width() / 2; val cy = a.height() / 2
+            val area = arrayOf(MeteringRectangle(Rect(cx - dx, cy - dy, cx + dx, cy + dy), MeteringRectangle.METERING_WEIGHT_MAX))
+            val b = CaptureRequestOptions.Builder()
+            if ((ci.getCameraCharacteristic(CameraCharacteristics.CONTROL_MAX_REGIONS_AE) ?: 0) > 0) b.setCaptureRequestOption(CaptureRequest.CONTROL_AE_REGIONS, area)
+            if ((ci.getCameraCharacteristic(CameraCharacteristics.CONTROL_MAX_REGIONS_AF) ?: 0) > 0) b.setCaptureRequestOption(CaptureRequest.CONTROL_AF_REGIONS, area)
+            ctl.setCaptureRequestOptions(b.build())
+        } catch (e: Throwable) { Log.w(TAG, "meter", e) }
+    }
 
     private fun readCaps(info: CameraInfo) {
         try {
@@ -146,6 +249,9 @@ object CamRec {
             val fixed = r.filter { it.lower == it.upper }.map { it.upper }
             fpsOptions = (fixed.ifEmpty { r.map { it.upper } }).filter { it in 10..240 }.distinct().sorted()
         } catch (_: Throwable) {}
+        eisSupported = try {
+            Camera2CameraInfo.from(info).getCameraCharacteristic(CameraCharacteristics.CONTROL_AVAILABLE_VIDEO_STABILIZATION_MODES)?.contains(CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_ON) == true
+        } catch (_: Throwable) { false }
         try {
             val map = Camera2CameraInfo.from(info).getCameraCharacteristic(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP) ?: return
             val sizes = map.getOutputSizes(SurfaceTexture::class.java) ?: return
@@ -168,20 +274,55 @@ object CamRec {
     }
     private var logHeader: List<String> = emptyList()
 
+    /** Ogniskowe / dłuższy bok matrycy (aparat logiczny może podać kilka). */
+    private fun fNorms(fl: FloatArray?, ps: android.util.SizeF?, pa: Size?, aa: Rect?): List<Double> {
+        if (fl == null || fl.isEmpty() || ps == null) return emptyList()
+        var w = maxOf(ps.width, ps.height).toDouble()
+        if (pa != null && aa != null && pa.width > 0) w *= maxOf(aa.width(), aa.height()).toDouble() / maxOf(pa.width, pa.height)
+        return fl.map { it / w }
+    }
     /** Ogniskowa / dłuższy bok matrycy. Z kilku ogniskowych (aparat logiczny) wybiera najbliższą obiektywowi ~24 mm. */
     private fun fNormOf(info: CameraInfo, pickMin: Boolean): Double? = try {
         val c = Camera2CameraInfo.from(info)
-        val fl = c.getCameraCharacteristic(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS)
-        val ps = c.getCameraCharacteristic(CameraCharacteristics.SENSOR_INFO_PHYSICAL_SIZE)
-        if (fl == null || fl.isEmpty() || ps == null) null else {
-            var w = maxOf(ps.width, ps.height).toDouble()
-            val pa = c.getCameraCharacteristic(CameraCharacteristics.SENSOR_INFO_PIXEL_ARRAY_SIZE)
-            val aa = c.getCameraCharacteristic(CameraCharacteristics.SENSOR_INFO_ACTIVE_ARRAY_SIZE)
-            if (pa != null && aa != null && pa.width > 0) w *= maxOf(aa.width(), aa.height()).toDouble() / maxOf(pa.width, pa.height)
-            val cands = fl.map { it / w }.filter { it in 0.25..1.5 }
-            if (cands.isEmpty()) null else if (pickMin) cands.min() else cands.minBy { Math.abs(it - 0.694) }
-        }
+        val cands = fNorms(c.getCameraCharacteristic(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS), c.getCameraCharacteristic(CameraCharacteristics.SENSOR_INFO_PHYSICAL_SIZE),
+            c.getCameraCharacteristic(CameraCharacteristics.SENSOR_INFO_PIXEL_ARRAY_SIZE), c.getCameraCharacteristic(CameraCharacteristics.SENSOR_INFO_ACTIVE_ARRAY_SIZE)).filter { it in 0.25..1.5 }
+        if (cands.isEmpty()) null else if (pickMin) cands.min() else cands.minBy { Math.abs(it - 0.694) }
     } catch (_: Throwable) { null }
+
+    /**
+     * Obiektywy aparatu logicznego: od jakiego zoomu działa każdy z nich. Null, gdy telefon tego nie podaje – wtedy zostaje stały zapas kadru.
+     * Galaxy S24 FE: ogniskowe i czas odczytu zmierzone na nagraniach z wody (szeroki i tele); główny przyjęty tak samo jak szeroki.
+     */
+    private fun readLenses(ctx: Context, info: CameraInfo, fMain: Double, czMin: Float): Lenses? {
+        val wide = czMin.toDouble()
+        if (android.os.Build.MODEL.startsWith("SM-S721") && czMin < 0.9f) return Lenses(listOf(
+            LensSpec("2", wide, 4000.0, 1.05, wide), LensSpec(null, 1.0, 4080.0, 1.05, 1.0), LensSpec("6", 3.3, 3264.0, 1.058, 3.09)))
+        if (android.os.Build.VERSION.SDK_INT < 30) return null
+        return try {
+            val cm = ctx.getSystemService(CameraManager::class.java)
+            val ids = cm.getCameraCharacteristics(Camera2CameraInfo.from(info).cameraId).physicalCameraIds
+            val l = ArrayList<LensSpec>()
+            for (id in ids) {
+                val c = cm.getCameraCharacteristics(id); val aa = c.get(CameraCharacteristics.SENSOR_INFO_ACTIVE_ARRAY_SIZE)
+                val f = fNorms(c.get(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS), c.get(CameraCharacteristics.SENSOR_INFO_PHYSICAL_SIZE),
+                    c.get(CameraCharacteristics.SENSOR_INFO_PIXEL_ARRAY_SIZE), aa).firstOrNull() ?: return null
+                val px = (aa?.let { maxOf(it.width(), it.height()) } ?: 4000).coerceIn(2000, 4200).toDouble(); val r = f / fMain
+                if (r < 0.85) l.add(LensSpec(id, wide, px, 1.0, wide)) else if (r > 1.5) l.add(LensSpec(id, r * 1.03, px, 1.0, r))
+            }
+            if (czMin < 0.9f && l.none { it.native < 0.9 }) return null          // szeroki działa, ale telefon go nie opisuje
+            if (ids.isEmpty() && zoomRangeOf(info).second > 1.01f && czMin < 0.9f) return null
+            l.add(LensSpec(null, 1.0, 4000.0, 1.0, 1.0))
+            Lenses(l.sortedBy { it.native })
+        } catch (_: Throwable) { null }
+    }
+
+    /** Rozmiary obrazu, które aparat umie podawać z wybraną liczbą klatek – kandydaci na większy obraz do filmu. */
+    private fun bigSizes(info: CameraInfo, fps: Int): List<Size> = try {
+        val map = Camera2CameraInfo.from(info).getCameraCharacteristic(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
+        val limit = (1.03e9 / (if (fps > 0) fps else 30)).toLong()
+        val all = map?.getOutputSizes(SurfaceTexture::class.java)
+        if (map == null || all == null) emptyList() else all.filter { map.getOutputMinFrameDuration(SurfaceTexture::class.java, it) in 1L..limit }
+    } catch (_: Throwable) { emptyList() }
 
     private fun zoomRangeOf(info: CameraInfo): Pair<Float, Float> = try {
         val c = Camera2CameraInfo.from(info)
@@ -195,6 +336,7 @@ object CamRec {
     fun bind(ctx: Context, lifecycleOwner: LifecycleOwner) {
         owner = lifecycleOwner
         appCtx = ctx.applicationContext
+        bigFailed = false; stabFailed = false
         val f = ProcessCameraProvider.getInstance(ctx)
         f.addListener({
             try { provider = f.get(); rebind() } catch (e: Exception) { Log.e(TAG, "camera", e); Notifier.toast("Nie udało się uruchomić kamery") }
@@ -231,9 +373,10 @@ object CamRec {
             val vidStabOk = info != null && Recorder.getVideoCapabilities(info).isStabilizationSupported
             val mode = Prefs.stabMode
             val want = false
-            val superMode = mode == "super" || mode == "superh"
+            val superMode = (mode == "super" || mode == "superh") && !stabFailed
             // OIS: obraz przez ten sam tor (bez korekty), żeby zoom cyfrowy mógł sięgać 20× – optyczna stabilizacja zostaje włączona
-            val passMode = mode == "off"
+            val passMode = mode == "off" && !stabFailed
+            lenses = null
             superOn = false; zK = K_NOM
             var fMain = 0.694; var lensR = 1.0; var czMin = 1f
             if (superMode && info != null) {
@@ -259,6 +402,8 @@ object CamRec {
                         superInfo = "tylko obiektyw główny – szeroki jest niedostępny dla aplikacji"
                     }
                 }
+                val ctx0 = appCtx
+                if (lensR > 0.999 && ctx0 != null) lenses = readLenses(ctx0, info, fMain, czMin)
                 fMain *= Prefs.stabFScale
                 zR = lensR; zCzMin = czMin
                 eMin = (lensR * czMin * K_MIN).toFloat()
@@ -328,10 +473,16 @@ object CamRec {
             camera = if (glMode) {
                 val ctx = appCtx ?: (o as Context)
                 val sr = info?.sensorRotationDegrees ?: 90
+                // bez danych o obiektywach: szeroki poniżej 1×, dalej główny, bez poprawek
+                val ls = lenses ?: Lenses(if (czMin < 0.9f) listOf(LensSpec("", czMin.toDouble(), 4000.0, 1.0, czMin.toDouble()), LensSpec(null, 1.0, 4000.0, 1.0, 1.0)) else listOf(LensSpec(null, 1.0, 4000.0, 1.0, 1.0)))
+                // film z większego obrazu niż sam film: przy zbliżeniu zostaje i zapas na stabilizację, i ostrość
+                val big = if (lenses != null && !bigFailed && info != null) bigSizes(info, fps) else emptyList()
+                fun newEngine() = StabEngine(ctx, mode, sr, fMain, lensR, ls, big, fps).also { engine = it }
                 try {
-                    // osobne efekty dla podglądu i nagrania: nagranie może być opóźnione (Horyzont płynny), podgląd nie
-                    val pe = StabEffect(CameraEffect.PREVIEW, StabProcessor(ctx, mode, sr, CameraEffect.PREVIEW, fMain, lensR, czMin))
-                    val ve = StabEffect(CameraEffect.VIDEO_CAPTURE, StabProcessor(ctx, mode, sr, CameraEffect.VIDEO_CAPTURE, fMain, lensR, czMin))
+                    // osobne efekty dla podglądu i nagrania: nagranie jest opóźnione (wyprzedzenie stabilizacji), podgląd nie
+                    val g = newEngine()
+                    val pe = StabEffect(CameraEffect.PREVIEW, g.port(CameraEffect.PREVIEW))
+                    val ve = StabEffect(CameraEffect.VIDEO_CAPTURE, g.port(CameraEffect.VIDEO_CAPTURE))
                     stabFx = listOf(pe, ve)
                     val group = UseCaseGroup.Builder().addUseCase(pv).addUseCase(vc).addEffect(pe).addEffect(ve).build()
                     p.bindToLifecycle(o, sel, group).also { superOn = true }
@@ -340,7 +491,8 @@ object CamRec {
                     releaseStab(); p.unbindAll()
                     try {
                         val both = CameraEffect.PREVIEW or CameraEffect.VIDEO_CAPTURE
-                        val eff = StabEffect(both, StabProcessor(ctx, mode, sr, both, fMain, lensR, czMin))
+                        lenses = null       // jeden wspólny strumień wielkości filmu – zostaje stały zapas kadru
+                        val eff = StabEffect(both, newEngine().port(both))
                         stabFx = listOf(eff)
                         val group = UseCaseGroup.Builder().addUseCase(pv).addUseCase(vc).addEffect(eff).build()
                         p.bindToLifecycle(o, sel, group).also { superOn = true }
@@ -365,13 +517,14 @@ object CamRec {
             } else p.bindToLifecycle(o, sel, pv, vc)
             applyEv()
             lastZoomKey = ""
-            camera?.cameraInfo?.zoomState?.observe(o) { zs ->
-                curZoom = zs.zoomRatio
-                val k = "${zs.minZoomRatio}-${zs.maxZoomRatio}"
-                if (k != lastZoomKey) { lastZoomKey = k; notifyChange() }
-            }
+            camera?.cameraInfo?.zoomState?.observe(o, zoomObs)
+            camera?.cameraInfo?.cameraState?.observe(o, stateObs)
             preview = pv; videoCapture = vc
+            easing = false; camZoom = -1f
+            meterNow = -1.0; applyMeter()       // obszar pomiaru z poprzedniego nagrania mógł zostać w aparacie
             if (superOn) setZoom(userZoom.coerceIn(eMin, eMax))
+            bindAt = android.os.SystemClock.elapsedRealtime()
+            mainHandler.removeCallbacks(watchR); if (engine != null) mainHandler.postDelayed(watchR, 500)
         } catch (e: Exception) {
             Log.e(TAG, "bind", e)
             if (fpsActive > 0 && !fpsFailed) {
@@ -468,8 +621,7 @@ object CamRec {
     fun setZoom(ratio: Float) {
         if (superOn) {
             userZoom = ratio.coerceIn(eMin, eMax)
-            val cz = (userZoom / (zR * zK)).toFloat().coerceIn(zCzMin, zCzMax)
-            camera?.cameraControl?.setZoomRatio(cz)
+            stepCz()
         } else camera?.cameraControl?.setZoomRatio(ratio)
     }
     /** Zakres zoomu dla pokrętła. W trybach SUPER – ograniczony do wartości, przy których stabilizacja ma zapas kadru. */
@@ -504,14 +656,16 @@ object CamRec {
         val vFile = File(dir, "$base.mp4")
         val pw = PcmWriter(File(dir, "$base.pcm"), File(dir, "$base.meta"))
         videoRotation = rotation
-        // tryb stabilizacji i opóźnienie obrazu (Horyzont płynny) – potrzebne przy zapisie, także po odzyskaniu nagrania
-        try { File(dir, "$base.info").writeText("${modeSuffix(Prefs.stabMode)};$videoDelayMs") } catch (_: Exception) {}
+        // tryb stabilizacji (do nazwy pliku) – potrzebny przy zapisie, także po odzyskaniu nagrania
+        try { File(dir, "$base.info").writeText(modeSuffix(Prefs.stabMode)) } catch (_: Exception) {}
         if (Prefs.stabLog && superOn && Prefs.stabMode.startsWith("super")) StabLog.start(File(dir, "$base.gyro.csv"), logHeader + "video_started_ms=$started")
         val sink: (ByteArray, Int, Int) -> Unit = { data, sr, ch -> pw.write(data, sr, ch) }
         inUse.add(base)
+        lenses?.start(FrameMeta.last?.phys)
         Motion.setFast(true)
         FrameLog.start()
         recStartNs = android.os.SystemClock.elapsedRealtimeNanos()
+        stopAt = 0L
         try {
             recording = vc.output.prepareRecording(app, FileOutputOptions.Builder(vFile).build())
                 .start(ContextCompat.getMainExecutor(app)) { ev ->
@@ -528,10 +682,13 @@ object CamRec {
                             val lmUse = lmS != 0L && lmS - 240_000L <= recEndUtc && lmS + LastMinute.HOLD_MS >= recBegUtc
                             recTimes[base] = RecTime(lp, lc, recStartNs, videoDelayMs,
                                 if (lmUse) LastMinute.pressedUtc else 0L, if (lmUse) lmS else 0L,
-                                if (lmUse) LastMinute.syncs.toList() else emptyList(), Prefs.stabMode)
+                                if (lmUse) LastMinute.syncs.toList() else emptyList(), if (Prefs.stabMode == "superh" && Prefs.stabHLock) "horizon" else Prefs.stabMode)
                             StabLog.stop()
                             recording = null
                             Motion.setFast(false)
+                            if (superOn) { easing = true; stepCz() }
+                            // aparat nie podał ani jednej klatki do filmu: następna próba ze zwykłym rozmiarem obrazu
+                            if (ev.error == VideoRecordEvent.Finalize.ERROR_NO_VALID_DATA && engine?.bigUsed == true && System.currentTimeMillis() - recStartedAt > 2_000) { bigFailed = true; pendingRebind = true }
                             videoRotation = rotation
                             // orientacja mogła się zmienić w trakcie nagrania – następne nagranie ma mieć aktualną
                             try { videoCapture?.targetRotation = rotation } catch (_: Exception) {}
@@ -554,6 +711,7 @@ object CamRec {
             Notifier.toast("Nie udało się rozpocząć nagrywania: ${e.message}"); return false
         }
         Engine.pcmSink = sink
+        if (superOn) onMain { easing = true; stepCz() }
         recStartedAt = System.currentTimeMillis()
         // sygnał startu nie może trafić do nagrania: przez pierwsze 0,8 s zapisujemy ciszę (czas nagrania się nie zmienia)
         pw.muteUntil = android.os.SystemClock.elapsedRealtime() + 800
@@ -563,16 +721,16 @@ object CamRec {
         return true
     }
 
-    /** W trybie Horyzont płynny obraz w nagraniu jest opóźniony – zatrzymujemy chwilę później, żeby nic nie uciąć. */
+    /** Przy wyprzedzeniu stabilizacji obraz w nagraniu jest opóźniony – zatrzymujemy chwilę później, żeby nic nie uciąć. */
     fun stopRec() {
         val r = recording ?: return
         // sygnał końca też nie trafia do nagrania: od teraz cisza do zatrzymania
         curPw?.muteFrom = android.os.SystemClock.elapsedRealtime() + 50
         curPw = null
         Notifier.recCue(false)
+        val end = Runnable { stopAt = android.os.SystemClock.elapsedRealtime(); try { r.stop() } catch (_: Exception) {} }
         val d = videoDelayMs
-        if (d > 0) mainHandler.postDelayed({ try { r.stop() } catch (_: Exception) {} }, d + 150L)
-        else try { r.stop() } catch (_: Exception) {}
+        if (d > 0) mainHandler.postDelayed(end, d + 150L) else end.run()
     }
 
     private fun cleanup(dir: File, base: String) {
@@ -584,8 +742,8 @@ object CamRec {
         val vFile = File(dir, "$base.mp4"); val pcm = File(dir, "$base.pcm"); val meta = File(dir, "$base.meta")
         var sr = 0; var ch = 1
         try { meta.readText().trim().split(",").let { sr = it[0].toInt(); ch = it[1].toInt() } } catch (_: Exception) {}
-        var suffix = ""; var delayMs = 0L
-        try { File(dir, "$base.info").readText().trim().split(";").let { suffix = it[0]; delayMs = it.getOrNull(1)?.toLongOrNull() ?: 0L } } catch (_: Exception) {}
+        var suffix = ""
+        try { suffix = File(dir, "$base.info").readText().trim().split(";")[0] } catch (_: Exception) {}
         var audioMissing = false
         // czas pierwszej klatki (GPS) i JSON – trafiają do pliku MP4 i obok niego
         val rt = recTimes.remove(base)
@@ -596,8 +754,9 @@ object CamRec {
         } catch (e: Throwable) { Log.w(TAG, "time meta", e) }
         val stamp: ((java.io.FileDescriptor) -> Unit)? = if (rt != null && rt.firstUtc > 0 && Prefs.mp4Meta) { fd -> Mp4Stamp.apply(fd, rt.firstUtc, rt.json) } else null
         val uri: Uri? = try {
-            // obraz opóźniony o delayMs – dźwięk przesuwamy o tyle samo
-            Muxer.mux(app, vFile, pcm, sr, ch, Prefs.audioOffsetMs + delayMs, started, suffix, stamp)
+            // Pierwsza klatka filmu to zawsze pierwsza klatka po starcie – także przy wyprzedzeniu stabilizacji (film czeka wtedy na wypełnienie
+            // bufora), więc dźwięku nie wolno przesuwać o to opóźnienie.
+            Muxer.mux(app, vFile, pcm, sr, ch, Prefs.audioOffsetMs, started, suffix, stamp)
         } catch (e: Throwable) {
             Log.e(TAG, "mux", e)
             try { Muxer.saveVideoOnly(app, vFile, started, suffix, stamp).also { audioMissing = true } } catch (e2: Throwable) { Log.e(TAG, "copy", e2); null }

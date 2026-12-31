@@ -15,16 +15,19 @@ import android.view.MotionEvent
 import android.view.VelocityTracker
 import android.view.View
 import android.view.animation.DecelerateInterpolator
+import android.view.animation.LinearInterpolator
 import android.view.animation.OvershootInterpolator
 import androidx.appcompat.widget.AppCompatTextView
 import androidx.core.content.ContextCompat
 import androidx.core.content.res.ResourcesCompat
 import java.util.Locale
 import kotlin.math.abs
+import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.floor
 import kotlin.math.ln
 import kotlin.math.roundToInt
+import kotlin.math.sin
 
 // Paleta: czerń z odcieniem granatu i jeden kolor akcentu, wybierany w ustawieniach (domyślnie malinowy NCS S 1050-R10B)
 val ACCENT: Int get() = Prefs.accent
@@ -261,14 +264,25 @@ class ZoomTape(ctx: Context) : View(ctx) {
     }
 }
 
-/** Przycisk funkcyjny: ikona i nazwa, tło tylko gdy włączony. [turn] obraca zawartość, żeby w poziomie stała prosto. */
+/** 0 → 1 z lekkim przestrzeleniem ponad 1 – rozwijanie się tła przycisku. */
+private fun spring(t: Float): Float { val x = t.coerceIn(0f, 1f) - 1f; return x * x * (2.9f * x + 1.9f) + 1f }
+
+/**
+ * Przycisk funkcyjny: ikona i nazwa, tło tylko gdy włączony. [turn] obraca zawartość, żeby w poziomie stała prosto.
+ * Włączenie: tło wyrasta ze środka, od niego odchodzi obwódka, ikona podskakuje. Wyłączenie: tło zwija się i gaśnie.
+ */
 class TileButton(ctx: Context, icon: Int, label: String) : View(ctx) {
     private val d = resources.displayMetrics.density
     private val bg = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val tp = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 10.5f * d; textAlign = Paint.Align.CENTER; typeface = Fonts.bold }
     private val rect = RectF()
     private var dr: Drawable? = null
-    private var k = 0f
+    private var tint = 0f               // 0…1 – kolor ikony i napisu
+    private var grow = 0f               // wielkość tła (1 = całe)
+    private var alphaBg = 0f
+    private var wave = 1f               // 0…1 – odchodząca obwódka (1 = niewidoczna)
+    private var hop = 1f                // wielkość ikony
     private var anim: ValueAnimator? = null
     var turn = 0f
     var icon = 0
@@ -279,25 +293,53 @@ class TileButton(ctx: Context, icon: Int, label: String) : View(ctx) {
         set(v) {
             if (field == v) return
             field = v; anim?.cancel()
-            anim = ValueAnimator.ofFloat(k, if (v) 1f else 0f).setDuration(200).apply { addUpdateListener { k = it.animatedValue as Float; invalidate() }; start() }
+            if (!isLaidOut) { tint = if (v) 1f else 0f; grow = tint; alphaBg = tint; wave = 1f; hop = 1f; invalidate(); return }     // przy budowaniu ekranu bez animacji
+            if (v) play(460) { t ->
+                tint = maxOf(tint, (t / 0.3f).coerceAtMost(1f)); alphaBg = maxOf(alphaBg, (t / 0.2f).coerceAtMost(1f))
+                grow = 0.3f + 0.7f * spring(t / 0.7f); wave = ((t - 0.2f) / 0.8f).coerceIn(0f, 1f); hop = 1f + 0.3f * bump(t / 0.75f)
+            } else {
+                val g0 = grow; val a0 = alphaBg; val c0 = tint
+                play(300) { t -> grow = g0 + (0.35f - g0) * t * t; alphaBg = a0 * (1f - t * t); tint = c0 * (1f - t); wave = 1f; hop = 1f - 0.2f * bump(t) }
+            }
         }
     /** Chwilowo niedostępny (np. stabilizacja w trakcie nagrania). */
     var dim = false
         set(v) { if (field == v) return; field = v; animate().alpha(if (v) 0.45f else 1f).setDuration(180).start() }
 
+    /** Potwierdzenie zmiany przy przycisku, który pozostaje włączony (np. inny tryb stabilizacji). */
+    fun nudge() { if (!active || !isLaidOut) return; anim?.cancel(); play(460) { t -> tint = 1f; alphaBg = 1f; grow = 1f + 0.08f * bump(t / 0.6f); wave = t; hop = 1f + 0.3f * bump(t / 0.75f) } }
+
+    private fun bump(t: Float) = if (t <= 0f || t >= 1f) 0f else sin(Math.PI.toFloat() * t)
+    private fun play(ms: Long, step: (Float) -> Unit) {
+        anim = ValueAnimator.ofFloat(0f, 1f).setDuration(ms).apply {
+            interpolator = LinearInterpolator()
+            addUpdateListener { step(it.animatedValue as Float); invalidate() }
+            start()
+        }
+    }
+
     init { this.icon = icon; isClickable = true }
     override fun setPressed(pressed: Boolean) { if (pressed != isPressed) pressScale(pressed); super.setPressed(pressed) }
 
     override fun onDraw(c: Canvas) {
-        val cx = width / 2f; val cy = height / 2f; val h = 29f * d
-        if (k > 0f) { bg.color = ACCENT; bg.alpha = (255 * k).toInt(); rect.set(cx - minOf(34f * d, cx), cy - h, cx + minOf(34f * d, cx), cy + h); c.drawRoundRect(rect, 20 * d, 20 * d, bg) }
-        val col = mix(TXT, INK, k)
+        val cx = width / 2f; val cy = height / 2f
+        val hw = minOf(33f * d, cx - 3f * d); val hh = 28f * d          // odstęp od sąsiednich przycisków
+        if (alphaBg > 0f) {
+            bg.color = ACCENT; bg.alpha = (255 * alphaBg).toInt()
+            rect.set(cx - hw * grow, cy - hh * grow, cx + hw * grow, cy + hh * grow); c.drawRoundRect(rect, 20 * d * grow, 20 * d * grow, bg)
+        }
+        if (wave < 1f) {
+            val g = 12f * d * wave
+            ring.color = ACCENT; ring.alpha = (210 * (1f - wave)).toInt(); ring.strokeWidth = (3.2f - 2.2f * wave) * d
+            rect.set(cx - hw - g, cy - hh - g, cx + hw + g, cy + hh + g); c.drawRoundRect(rect, 20 * d + g, 20 * d + g, ring)
+        }
+        val col = mix(TXT, INK, tint)
         c.save(); c.rotate(turn, cx, cy)
-        dr?.at(cx, cy - 8 * d, 11 * d, col, c)
+        dr?.at(cx, cy - 8 * d, 11 * d * hop, col, c)
         tp.color = col; tp.textSize = 10.5f * d
-        val room = (if (turn == 0f) minOf(width.toFloat(), 68f * d) else 58f * d) - 7 * d     // podpis mieści się w tle przycisku
+        val room = (if (turn == 0f) 2 * hw else 2 * hh) - 10 * d    // podpis mieści się w tle przycisku i nie dotyka jego krawędzi
         val tw = tp.measureText(label); if (tw > room) tp.textSize *= room / tw
-        if (k < 0.5f) tp.setShadowLayer(3f * d, 0f, d, 0xB0000810.toInt()) else tp.clearShadowLayer()
+        if (tint < 0.5f) tp.setShadowLayer(3f * d, 0f, d, 0xB0000810.toInt()) else tp.clearShadowLayer()
         c.drawText(label, cx, cy + 19 * d, tp)
         c.restore()
     }
@@ -316,7 +358,9 @@ class ShutterPill(ctx: Context) : View(ctx) {
     private val rect = RectF()
     private var dr: Drawable? = null
     private var pop = 1f; private var popA: ValueAnimator? = null
-    private var on = 0f; private var onA: ValueAnimator? = null
+    private var on = 0f; private var onA: ValueAnimator? = null         // 0…1 – kolor wypełnienia rozwija się z kropki do całej pigułki
+    private var wave = 1f; private var waveA: ValueAnimator? = null     // obwódka odchodząca przy włączeniu
+    private var full = false
     private var pulse = 0f; private var pulseA: ValueAnimator? = null
     var turn = 0f
     var recText = ""
@@ -336,8 +380,19 @@ class ShutterPill(ctx: Context) : View(ctx) {
     init { isClickable = true }
     private fun popIn() { popA?.cancel(); popA = ValueAnimator.ofFloat(0.6f, 1f).setDuration(260).apply { interpolator = OvershootInterpolator(2f); addUpdateListener { pop = it.animatedValue as Float; invalidate() }; start() } }
     private fun state() {
-        val full = (mode == 0 && recording) || (mode == 2 && active)
-        onA?.cancel(); onA = ValueAnimator.ofFloat(on, if (full) 1f else 0f).setDuration(220).apply { addUpdateListener { on = it.animatedValue as Float; invalidate() }; start() }
+        val f = (mode == 0 && recording) || (mode == 2 && active)
+        if (f != full || (on != 0f && on != 1f && onA?.isRunning != true)) {
+            full = f; onA?.cancel()
+            if (!isLaidOut) on = if (f) 1f else 0f
+            else {
+                val from = on.coerceAtMost(1f)
+                onA = ValueAnimator.ofFloat(0f, 1f).setDuration(if (f) 440 else 320).apply {
+                    interpolator = LinearInterpolator()
+                    addUpdateListener { val t = it.animatedValue as Float; on = if (f) from + (1f - from) * spring(t) else from * (1f - t) * (1f - t); invalidate() }; start()
+                }
+                if (f) { waveA?.cancel(); waveA = ValueAnimator.ofFloat(0f, 1f).setDuration(560).apply { interpolator = DecelerateInterpolator(); addUpdateListener { wave = it.animatedValue as Float; invalidate() }; start() } }
+            }
+        }
         val beat = mode == 0 && recording && isAttachedToWindow
         if (beat && pulseA == null) pulseA = ValueAnimator.ofFloat(0f, 1f).setDuration(650).apply {
             repeatCount = ValueAnimator.INFINITE; repeatMode = ValueAnimator.REVERSE; addUpdateListener { pulse = it.animatedValue as Float; invalidate() }; start()
@@ -349,12 +404,25 @@ class ShutterPill(ctx: Context) : View(ctx) {
 
     override fun onDraw(c: Canvas) {
         val cx = width / 2f; val cy = height / 2f
-        val hw = minOf(cx - 5 * d, 49 * d); val hh = 29 * d
+        val hw = minOf(cx - 5 * d, 47 * d); val hh = 28 * d
         if (pulse > 0f) { val g = 5 * d * pulse; fill.color = ACCENT; fill.alpha = (95 * pulse).toInt(); rect.set(cx - hw - g, cy - hh - g, cx + hw + g, cy + hh + g); c.drawRoundRect(rect, hh + g, hh + g, fill) }
+        if (wave < 1f) {
+            val g = 16 * d * wave
+            line.color = ACCENT; line.alpha = (220 * (1f - wave)).toInt(); line.strokeWidth = (4f - 2.5f * wave) * d
+            rect.set(cx - hw - g, cy - hh - g, cx + hw + g, cy + hh + g); c.drawRoundRect(rect, hh + g, hh + g, line)
+        }
+        val lit = on.coerceIn(0f, 1f)
         rect.set(cx - hw, cy - hh, cx + hw, cy + hh)
-        fill.color = mix(0xC70E1A22.toInt(), ACCENT, on); c.drawRoundRect(rect, hh, hh, fill)
-        if (on < 1f) { line.color = TXT; line.alpha = (255 * (1 - on)).toInt(); line.strokeWidth = 3 * d; rect.inset(1.5f * d, 1.5f * d); c.drawRoundRect(rect, hh, hh, line) }
-        val col = mix(TXT, INK, on)
+        fill.color = 0xC70E1A22.toInt(); c.drawRoundRect(rect, hh, hh, fill)
+        if (on > 0f) {          // wypełnienie wyrasta z kropki nagrywania (na środku ikony) i do niej wraca
+            val a = Math.toRadians(turn.toDouble()); val off = 7 * d * (1f - lit)
+            val x = cx + off * sin(a).toFloat(); val y = cy - off * cos(a).toFloat(); val r0 = 12 * d
+            val w = r0 + (hw - r0) * on; val h = r0 + (hh - r0) * on
+            fill.color = ACCENT; if (mode != 0) fill.alpha = (255 * (lit * 3f).coerceAtMost(1f)).toInt()
+            rect.set(x - w, y - h, x + w, y + h); c.drawRoundRect(rect, h, h, fill)
+        }
+        if (lit < 1f) { line.color = TXT; line.alpha = (255 * (1 - lit)).toInt(); line.strokeWidth = 3 * d; rect.set(cx - hw, cy - hh, cx + hw, cy + hh); rect.inset(1.5f * d, 1.5f * d); c.drawRoundRect(rect, hh, hh, line) }
+        val col = mix(TXT, INK, lit)
         c.save(); c.rotate(turn, cx, cy)
         lab.color = col
         if (mode == 0 && recording) {
@@ -376,7 +444,10 @@ class ShutterPill(ctx: Context) : View(ctx) {
         } else {
             if (mode == 0) { fill.color = ACCENT; c.drawCircle(cx, cy - 7 * d, 12 * d * pop, fill) }
             else dr?.at(cx, cy - 8 * d, 11.5f * d * pop, col, c)
-            c.drawText(label, cx, lab.mid(cy + 15 * d), lab)
+            // podpis nie dotyka krawędzi pigułki (poziomo miejsca jest tyle, ile ma ona wysokości)
+            val room = (if (turn == 0f) 2 * hw - 20 * d else 2 * hh - 10 * d); val tw = lab.measureText(label)
+            if (tw > room) lab.textSize *= room / tw
+            c.drawText(label, cx, lab.mid(cy + 15 * d), lab); lab.textSize = 11f * d
         }
         c.restore()
         if (recording && mode != 0) {
