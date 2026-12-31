@@ -78,7 +78,7 @@ object CpuDiag {
         if (age > 0) sb.append(" (").append(Math.round(total * 100.0 / age)).append("% jednego rdzenia)")
         sb.append("\nSesja: ").append(Engine.role.name.lowercase()).append(", kamera: ")
             .append(if (CamRec.sleeping) "uśpiona" else if (CamRec.recording != null) "nagrywa" else "włączona")
-            .append(", tryb: ").append(Prefs.stabMode).append("\n\n")
+            .append(", tryb: ").append(Prefs.stabChoice).append("\n\n")
         val live = per.values.sum()
         for ((k, v) in per.entries.sortedByDescending { it.value }.take(18)) {
             sb.append(fmt(v)).append(" – ").append(k)

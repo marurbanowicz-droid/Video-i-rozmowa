@@ -44,6 +44,7 @@ class SettingsFragment : PreferenceFragmentCompat(), SharedPreferences.OnSharedP
     private val notesTick = object : Runnable { override fun run() { refreshNotes(); mainHandler.postDelayed(this, 1500) } }
     private var stabPref: ListPreference? = null
     private val ui = Engine.Ui { refreshDynamic() }
+    private val camR = Runnable { if (CamRec.recording != null) Notifier.toast("Zmiana zadziała po zakończeniu nagrania"); CamRec.rebind() }
 
     override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
         coach = activity?.intent?.getBooleanExtra("coach", true) ?: true
@@ -85,13 +86,15 @@ class SettingsFragment : PreferenceFragmentCompat(), SharedPreferences.OnSharedP
             }
             img.list("aspect", "Proporcje obrazu", arrayOf("4:3", "16:9 (panoramiczne, jak aparat Samsunga)"), arrayOf("4:3", "16:9"), "16:9")
             img.sw("watermark", "Czas GPS i odliczanie na nagraniu", "Czas każdej klatki (z GPS, co do milisekundy) w lewym górnym rogu i odliczanie ostatniej minuty w prawym – do synchronizacji z GPX.", true)
-            img.sw("mp4_meta", "Czas także w pliku MP4 (eksperyment)", "Zapisuje czas pierwszej klatki w nagłówku MP4 i dopisuje blok z JSON na końcu pliku. Plik JSON obok filmu powstaje zawsze. Włącz tylko do prób – część odtwarzaczy może go źle odczytać.", false)
-            stabPref = img.list("stab_mode", "Stabilizacja obrazu",
-                arrayOf("OIS – optyczna (obiektyw)", "EIS – elektroniczna systemowa", "SUPER – jak Super Steady", "SUPER+H – Super + poziomy horyzont"),
-                arrayOf("off", "eis", "super", "superh"), Prefs.stabMode)
-                .apply { summaryProvider = null }   // opis ustawiamy sami w refreshDynamic()
-            img.list("stab_on_mode", "Przycisk stabilizacji włącza", arrayOf("SUPER+H – Super + poziomy horyzont", "SUPER – jak Super Steady", "EIS – elektroniczna systemowa"),
-                arrayOf("superh", "super", "eis"), "superh")
+            img.sw("mp4_time", "Czas także w pliku MP4", "Czas pierwszej klatki i dane odliczania zapisane w samym filmie – do GPX-analyzera wystarczy sam plik wideo. Plik JSON obok filmu powstaje zawsze, jako kopia.", true)
+            // ta sama lista, co po dotknięciu przycisku stabilizacji na ekranie trenera
+            stabPref = ListPreference(ctx).apply {
+                key = "stab_pick"; title = "Stabilizacja obrazu"; isPersistent = false; isIconSpaceReserved = false
+                val o = listOfNotNull("off" to "Wyłączona – tylko optyczna (OIS)", if (CamRec.eisSupported || Prefs.stabChoice == "eis") "eis" to "EIS – elektroniczna, systemu telefonu" else null,
+                    "super" to "SUPER – tłumi drgania i kołysanie", "superh" to "SUPER+H – SUPER i poziomy horyzont", "horizon" to "HORYZONT – SUPER+H i stała wysokość horyzontu")
+                entries = o.map { it.second }.toTypedArray(); entryValues = o.map { it.first }.toTypedArray(); value = Prefs.stabChoice
+                setOnPreferenceChangeListener { _, v -> Prefs.stabChoice = v as String; refreshDynamic(); true }
+            }.also { img.addPreference(it) }        // opis ustawiamy sami w refreshDynamic()
             img.list("stab_smooth", "SUPER: siła wygładzania", arrayOf("Słaba – szybko podąża za ruchem", "Średnia", "Mocna", "Bardzo mocna – „pływający” obraz"),
                 arrayOf("0.2", "0.35", "0.6", "1.0"), "0.35")
             val cal = cat("Kalibracja stabilizacji SUPER", "dev")
@@ -283,11 +286,12 @@ class SettingsFragment : PreferenceFragmentCompat(), SharedPreferences.OnSharedP
         val mins = if (Engine.sessionStart > 0) maxOf(1.0, (System.currentTimeMillis() - Engine.sessionStart) / 60000.0) else 1.0
         dataPref?.summary = if (Engine.role == Engine.Role.NONE) "Brak aktywnej sesji"
             else "Wysłane ${fmtBytes(Engine.bytesSent)} · odebrane ${fmtBytes(Engine.bytesRecv)} · razem ${fmtBytes(tot)} (${fmtBytes((tot / mins).toLong())}/min)"
-        stabPref?.summary = when (Prefs.stabMode) {
-            "eis" -> "Elektroniczna stabilizacja systemu telefonu (jeśli ją udostępnia) razem z optyczną."
-            "super" -> "Obiektyw szeroki z dużym zapasem kadru, korekta z żyroskopu i wyprzedzeniem 0,5 s. Zoom ograniczony."
-            "superh" -> "Jak SUPER, a horyzont zawsze poziomo."
-            else -> "Drgania tłumi stabilizacja optyczna obiektywu, bez przycinania kadru."
+        stabPref?.summary = when (Prefs.stabChoice) {
+            "eis" -> "EIS: elektroniczna stabilizacja systemu telefonu razem z optyczną."
+            "super" -> "SUPER: duży zapas kadru i korekta z żyroskopu, w nagraniu z wyprzedzeniem do 0,5 s."
+            "superh" -> "SUPER+H: jak SUPER, a horyzont zawsze poziomo."
+            "horizon" -> "HORYZONT: jak SUPER+H, a horyzont stoi też na stałej wysokości. Kadr idzie w górę lub w dół dopiero, gdy wyraźnie przechylisz telefon."
+            else -> "Wyłączona: drgania tłumi tylko stabilizacja optyczna obiektywu, bez przycinania kadru."
         }
     }
 
@@ -324,10 +328,9 @@ class SettingsFragment : PreferenceFragmentCompat(), SharedPreferences.OnSharedP
             "rec_raw" -> Notifier.toast("Zmiana zadziała od następnej sesji")
             "standby_coach", "standby_ath" -> StandbyService.ensure(requireContext())
             "sport_inv_h", "sport_inv_v", "sport_inv_roll" -> {}
-            "quality", "fps", "stab_mode", "aspect", "watermark", "stab_smooth", "stab_t_ms", "stab_rs", "stab_fscale", "stab_invert", "stab_rawcal" -> {
+            "quality", "fps", "stab_mode", "stab_hlock", "aspect", "watermark", "stab_smooth", "stab_t_ms", "stab_rs", "stab_fscale", "stab_invert", "stab_rawcal" -> {
                 if (key == "quality" || key == "fps") CamRec.resetFps()
-                if (CamRec.recording != null) Notifier.toast("Zmiana zadziała po zakończeniu nagrania")
-                else CamRec.rebind()
+                mainHandler.removeCallbacks(camR); mainHandler.post(camR)       // zmiana trybu to czasem dwa ustawienia naraz – kamera startuje raz
             }
             else -> Engine.onSettingChanged(key)
         }

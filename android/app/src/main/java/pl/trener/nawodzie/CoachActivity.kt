@@ -163,7 +163,7 @@ class CoachActivity : AppCompatActivity(), Engine.Ui {
         orient = orientNow()
         buildUi()
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
-            override fun handleOnBackPressed() { moveTaskToBack(true); Notifier.toast("Sesja działa w tle. Zakończysz ją w ustawieniach lub w powiadomieniu.") }
+            override fun handleOnBackPressed() { if (stabMenu != null) { closeStabMenu(); return }; moveTaskToBack(true); Notifier.toast("Sesja działa w tle. Zakończysz ją w ustawieniach lub w powiadomieniu.") }
         })
         CamRec.onChange = camCb
         askBatteryOnce()
@@ -192,6 +192,7 @@ class CoachActivity : AppCompatActivity(), Engine.Ui {
     override fun onStop() {
         NoteStore.asker = null
         cardNote?.let { closeCard(true) }      // ekran znika: zapis tego, co zaznaczone
+        closeStabMenu()
         Engine.removeUi(this)
         try { getSystemService(android.hardware.display.DisplayManager::class.java).unregisterDisplayListener(displayListener) } catch (_: Exception) {}
         CamRec.setSurface(null)
@@ -247,7 +248,7 @@ class CoachActivity : AppCompatActivity(), Engine.Ui {
     private fun buildUi() {
         listSig = ""; builtAspect = Prefs.aspect; builtAccent = ACCENT; placedW = 0; placedH = 0
         peopleOpen = false; volOpen = false; lmState = -1; lmLen = 0
-        mainHandler.removeCallbacks(stripHide); stripOn = false
+        mainHandler.removeCallbacks(stripHide); stripOn = false; stabMenu = null; bannerOn = false
         root = FrameLayout(this).apply { setBackgroundColor(Color.BLACK); clipChildren = false }
         if (!::preview.isInitialized) preview = PreviewView(this).apply {
             scaleType = PreviewView.ScaleType.FIT_CENTER
@@ -319,8 +320,7 @@ class CoachActivity : AppCompatActivity(), Engine.Ui {
             setOnClickListener { val was = Engine.allMute; Engine.toggleAllMute(); if (was) Haptic.on() else Haptic.heavy() }
         }
         stabBtn = TileButton(this, R.drawable.ic_stab, "Stabilizacja").apply {
-            contentDescription = "Stabilizacja obrazu (przytrzymaj: szczegóły obrazu)"
-            setOnClickListener { toggleStab() }
+            setOnClickListener { openStabMenu() }
             setOnLongClickListener { imageDialog(); true }
         }
         shutter = ShutterPill(this).apply {
@@ -328,10 +328,10 @@ class CoachActivity : AppCompatActivity(), Engine.Ui {
             setOnLongClickListener { if (mode == 0) { Haptic.heavy(); imageDialog(); true } else false }
         }
         dock = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER; clipChildren = false; clipToPadding = false; setPadding(dp(8), 0, dp(8), 0)
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER; clipChildren = false; clipToPadding = false; setPadding(dp(6), 0, dp(6), 0)
             for (v in listOf(noteBtn, micBtn, shutter, pontonBtn, stabBtn)) {
                 if (v is TileButton) v.turn = turn
-                addView(v, if (v === shutter) LinearLayout.LayoutParams(dp(112), -1) else LinearLayout.LayoutParams(0, -1, 1f))
+                addView(v, if (v === shutter) LinearLayout.LayoutParams(dp(104), -1) else LinearLayout.LayoutParams(0, -1, 1f))
             }
         }
         shutter.turn = turn
@@ -631,12 +631,93 @@ class CoachActivity : AppCompatActivity(), Engine.Ui {
         }
     }
 
-    private fun toggleStab() {
+    // ---------------- menu stabilizacji ----------------
+    private var stabMenu: View? = null
+    private fun stabName(k: String) = when (k) { "eis" -> "EIS"; "super" -> "SUPER"; "superh" -> "SUPER+H"; "horizon" -> "HORYZONT"; else -> "Stabilizacja" }
+    private fun stabOptions(): List<Triple<String, String, String>> = listOfNotNull(
+        Triple("off", "Wyłączona", "Tylko optyczna, w obiektywie (OIS)"),
+        if (CamRec.eisSupported || Prefs.stabChoice == "eis") Triple("eis", "EIS", "Elektroniczna, systemu telefonu") else null,
+        Triple("super", "SUPER", "Tłumi drgania i kołysanie"),
+        Triple("superh", "SUPER+H", "SUPER i poziomy horyzont"),
+        Triple("horizon", "HORYZONT", "SUPER+H i stała wysokość horyzontu"))
+
+    /** Środek widoku w układzie ekranu (rząd przycisków bywa obrócony). */
+    private fun centerOf(v: View): FloatArray {
+        val p = floatArrayOf(v.width / 2f, v.height / 2f); var x: View = v
+        while (x !== root) { x.matrix.mapPoints(p); p[0] = p[0] + x.left; p[1] = p[1] + x.top; x = x.parent as? View ?: break }
+        return p
+    }
+
+    /** Lista trybów stabilizacji wysuwana z przycisku; dotknięcie obok ją zamyka. */
+    private fun openStabMenu() {
+        if (stabMenu != null) { closeStabMenu(); return }
         if (CamRec.recording != null) { Haptic.off(); Notifier.toast("Stabilizację zmienisz po zatrzymaniu nagrywania"); return }
-        val on = Prefs.stabMode == "off"
-        Prefs.sp.edit().putString("stab_mode", if (on) Prefs.stabOnMode else "off").apply()
-        if (on) Haptic.on() else Haptic.off()
-        CamRec.rebind(); refresh()
+        showPeople(false); showVol(false); Haptic.on()
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; isClickable = true; background = roundBg(0xF20C171E.toInt(), dp(24).toFloat()); setPadding(dp(6), dp(6), dp(6), dp(6))
+        }
+        for ((k, name, about) in stabOptions()) {
+            val sel = k == Prefs.stabChoice
+            box.addView(LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_VERTICAL; isClickable = true; setPadding(dp(14), 0, dp(12), 0); tag = k
+                background = roundBg(if (sel) ACCENT else 0x000C171E, dp(18).toFloat()); setTag(R.id.bg_color, if (sel) ACCENT else 0x000C171E)
+                contentDescription = "Stabilizacja: $name. $about" + if (sel) " (wybrana)" else ""
+                addView(label(name, 15f, color = if (sel) INK else TXT).apply { gravity = Gravity.START }, LinearLayout.LayoutParams(-2, -2))
+                addView(label(about, 11.5f, Fonts.semi, if (sel) INK else MUT).apply { gravity = Gravity.START }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(4) })
+                setOnClickListener { pickStab(k) }
+            }, LinearLayout.LayoutParams(-1, dp(54)))
+        }
+        val w = dp(248)
+        box.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        val h = box.measuredHeight; val (bx, by) = centerOf(stabBtn); val gap = dp(33 + 9)
+        val x: Int; val y: Int
+        if (orient == 0) { x = (bx + dp(33) - w).toInt().coerceIn(dp(8), maxOf(dp(8), placedW - w - dp(8))); y = (by - gap - h).toInt().coerceAtLeast(dp(8)) }
+        else { x = if (orient == 1) (bx - gap - w).toInt() else (bx + gap).toInt(); y = (by - dp(33)).toInt().coerceIn(dp(8), maxOf(dp(8), placedH - h - dp(8))) }
+        val holder = FrameLayout(this).apply {
+            clipChildren = false; isClickable = true; setOnClickListener { Haptic.tick(); closeStabMenu() }
+            contentDescription = "Zamknij listę trybów stabilizacji"
+            addView(box, FrameLayout.LayoutParams(w, h).apply { leftMargin = x; topMargin = y })
+        }
+        root.addView(holder, FrameLayout.LayoutParams(-1, -1))
+        stabMenu = holder
+        pop(box, true, bx - x, by - y)
+    }
+
+    private fun closeStabMenu() {
+        val m = stabMenu as? ViewGroup ?: return
+        stabMenu = null; m.isClickable = false
+        m.getChildAt(0)?.animate()?.alpha(0f)?.scaleX(0.55f)?.scaleY(0.55f)?.setDuration(180)?.setInterpolator(null)?.withEndAction { (m.parent as? ViewGroup)?.removeView(m) }?.start()
+    }
+
+    private fun pickStab(k: String) {
+        val old = Prefs.stabChoice
+        val box = (stabMenu as? ViewGroup)?.getChildAt(0) as? ViewGroup
+        for (i in 0 until (box?.childCount ?: 0)) {
+            val row = box?.getChildAt(i) as? ViewGroup ?: continue; val sel = row.tag == k
+            row.animBg(if (sel) ACCENT else 0x000C171E, 160)
+            (row.getChildAt(0) as? TextView)?.setTextColor(if (sel) INK else TXT); (row.getChildAt(1) as? TextView)?.setTextColor(if (sel) INK else MUT)
+        }
+        if (k != old) {
+            Prefs.stabChoice = k
+            if (k == "off") Haptic.off() else Haptic.on()
+            refresh(); if (old != "off" && k != "off") stabBtn.nudge()
+            CamRec.rebind()
+        } else Haptic.tick()
+        val shown = stabMenu
+        mainHandler.postDelayed({ if (stabMenu === shown) closeStabMenu() }, 200)
+    }
+
+    // ---------------- komunikat o wyciszeniu ----------------
+    private var bannerOn = false
+    private fun banner(t: String?) {
+        if (t != null) muteBanner.text = t
+        if ((t != null) == bannerOn) return
+        bannerOn = t != null
+        muteBanner.animate().cancel()
+        if (bannerOn) {
+            muteBanner.visibility = View.VISIBLE; muteBanner.alpha = 0f; muteBanner.translationY = -dp(16).toFloat(); muteBanner.scaleX = 0.85f; muteBanner.scaleY = 0.85f
+            muteBanner.animate().alpha(1f).translationY(0f).scaleX(1f).scaleY(1f).setDuration(340).setInterpolator(OvershootInterpolator(1.4f)).withEndAction(null).start()
+        } else muteBanner.animate().alpha(0f).translationY(-dp(12).toFloat()).scaleX(0.9f).scaleY(0.9f).setDuration(200).setInterpolator(null).withEndAction { muteBanner.visibility = View.GONE }.start()
     }
 
     // ---------------- karta po notatce ----------------
@@ -760,12 +841,10 @@ class CoachActivity : AppCompatActivity(), Engine.Ui {
         }
         val busy = CamRec.recording != null
         box.addView(head("STABILIZACJA" + if (busy) " (zmiana po zakończeniu nagrania)" else ""), lp())
-        box.addView(choice(listOf("off" to "OIS – optyczna (obiektyw)", "eis" to "EIS – elektroniczna systemowa",
-            "super" to "SUPER – jak Super Steady", "superh" to "SUPER+H – Super + poziomy horyzont"), Prefs.stabMode) { m ->
+        box.addView(choice(stabOptions().map { (k, name, about) -> k to "$name – ${if (about.startsWith("SUPER")) about else about.replaceFirstChar { it.lowercase() }}" }, Prefs.stabChoice) { m ->
             if (CamRec.recording != null) { Notifier.toast("Zatrzymaj nagrywanie, aby zmienić stabilizację"); return@choice }
-            Prefs.sp.edit().putString("stab_mode", m).apply()
-            if (m != "off") Prefs.sp.edit().putString("stab_on_mode", m).apply()
-            Haptic.tick(); CamRec.rebind(); mainHandler.postDelayed({ refresh() }, 800)
+            Prefs.stabChoice = m
+            Haptic.tick(); refresh(); CamRec.rebind()
         }, lp())
         box.addView(head("JAKOŚĆ"), lp(top = dp(14)))
         box.addView(choice(listOf("HD" to "HD 720p", "FHD" to "Full HD 1080p", "UHD" to "4K"), Prefs.quality) { q ->
@@ -856,7 +935,9 @@ class CoachActivity : AppCompatActivity(), Engine.Ui {
         micBtn.label = if (ptt) "Mów" else "Wyciszenie"
         micBtn.active = Engine.fullMute || (if (ptt) Engine.pttActive else !Engine.micOn)
         pontonBtn.active = Engine.allMute
-        stabBtn.active = Prefs.stabMode != "off"
+        val stab = Prefs.stabChoice
+        stabBtn.active = stab != "off"; stabBtn.label = stabName(stab)
+        stabBtn.contentDescription = "Stabilizacja obrazu: ${if (stab == "off") "wyłączona" else stabName(stab)}, wybierz tryb (przytrzymaj: szczegóły obrazu)"
         stabBtn.dim = CamRec.recording != null
         applyMode()
         val on = all.count { it.status == "online" }
@@ -867,8 +948,8 @@ class CoachActivity : AppCompatActivity(), Engine.Ui {
         brandSub.text = if (Engine.signalOpen) "POŁĄCZONO" else "ŁĄCZENIE…"
         brandSub.setTextColor(if (Engine.signalOpen) 0xE0FFFFFF.toInt() else ACCENT)
         val soloName = Engine.soloCid?.let { id -> all.firstOrNull { it.cid == id }?.name }
-        muteBanner.visibility = if (Engine.fullMute || soloName != null) View.VISIBLE else View.GONE
-        muteBanner.text = if (Engine.allMute) "PONTON – wyciszono wszystkich · dotknij, aby przywrócić" else if (Engine.fullMute) "Wyciszono wszystko · dotknij, aby przywrócić" else "Mówisz tylko do: $soloName · dotknij, aby wrócić"
+        banner(if (Engine.allMute) "PONTON – wyciszono wszystkich · dotknij, aby przywrócić" else if (Engine.fullMute) "Wyciszono wszystko · dotknij, aby przywrócić"
+            else if (soloName != null) "Mówisz tylko do: $soloName · dotknij, aby wrócić" else null)
         updateRecTime()
         // kwadraty osób – przebudowa tylko przy zmianie (odświeżanie co 2 s gubiłoby dotknięcia)
         val sig = roomCode() + "#" + Engine.soloCid + "#" + Engine.signalOpen + "#" + all.joinToString("|") { "${it.cid}:${it.name}:${it.status}:${it.muted}:${it.sendOn}" }

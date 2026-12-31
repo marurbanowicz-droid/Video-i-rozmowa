@@ -51,7 +51,13 @@ object Prefs {
     /** off | std (systemowa) | sport (duże kadrowanie + żyroskop) */
     /** off – optyczna (OIS); eis – systemowa elektroniczna; super – jak Super Steady; superh – super + poziomy horyzont. */
     val stabMode: String get() = (sp.getString("stab_mode", "off") ?: "off").let { if (it in setOf("off", "eis", "super", "superh")) it else "off" }
-    /** Siła wygładzania toru kamery (sigma w sekundach). */
+    /** SUPER+H ze stałą wysokością horyzontu (w menu: HORYZONT). */
+    val stabHLock get() = sp.getBoolean("stab_hlock", true)
+    /** Tryb stabilizacji tak, jak widzi go użytkownik: off | eis | super | superh | horizon. */
+    var stabChoice: String
+        get() = if (stabMode == "superh" && stabHLock) "horizon" else stabMode
+        set(v) = sp.edit().putString("stab_mode", if (v == "horizon") "superh" else v).apply { if (v == "horizon" || v == "superh") putBoolean("stab_hlock", v == "horizon") }.apply()
+    /** Siła wygładzania toru kamery (0,2 – słabe … 1,0 – mocne). */
     val stabSmooth: Double get() = (sp.getString("stab_smooth", "0.35") ?: "0.35").toDoubleOrNull()?.coerceIn(0.1, 1.5) ?: 0.35
     val stabTimeMs: Long get() = (sp.getString("stab_t_ms", "0") ?: "0").trim().toLongOrNull()?.coerceIn(-150, 150) ?: 0L
     /** Kierunek odczytu matrycy: 1 – od góry obrazu, -1 – od dołu, 0 – bez korekty „galaretki”. */
@@ -107,10 +113,8 @@ object Prefs {
     val watermark get() = sp.getBoolean("watermark", true)
     /** Wibracje potwierdzające przełączniki. */
     val haptics get() = sp.getBoolean("haptics", true)
-    /** Tryb stabilizacji po włączeniu przyciskiem (wyłączona = OIS). */
-    val stabOnMode: String get() = (sp.getString("stab_on_mode", "superh") ?: "superh").let { if (it in setOf("eis", "super", "superh")) it else "superh" }
-    /** Czas pierwszej klatki także w samym pliku MP4 (data utworzenia + blok z JSON); domyślnie wyłączone – JSON zawsze leży obok filmu. */
-    val mp4Meta get() = sp.getBoolean("mp4_meta", false)
+    /** Czas pierwszej klatki także w samym pliku MP4 (data utworzenia + blok z JSON). */
+    val mp4Meta get() = sp.getBoolean("mp4_time", true)
     /** Korekta jasności pamiętana osobno dla trybów SUPER (obiektyw szeroki jest ciemniejszy) i dla pozostałych. */
     private val evSuper get() = stabMode == "super" || stabMode == "superh"
     var evSuperDefault = 0   // ustawiane przez kamerę: ok. +0,7 EV
