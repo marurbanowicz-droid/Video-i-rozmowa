@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- ikona skrótu: znak udostępniania na granatowym kole -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="48dp" android:height="48dp" android:viewportWidth="48" android:viewportHeight="48">
+    <path android:fillColor="#122029" android:pathData="M24,2a22,22 0 1,0 0,44a22,22 0 1,0 0,-44z" />
+    <path android:strokeColor="#D4707C" android:strokeWidth="2.4" android:pathData="M18.5,24L29.5,17.5M18.5,24L29.5,30.5" />
+    <path android:fillColor="#D4707C" android:pathData="M17,20.4a3.6,3.6 0 1,0 0,7.2a3.6,3.6 0 1,0 0,-7.2zM31,13a3.6,3.6 0 1,0 0,7.2a3.6,3.6 0 1,0 0,-7.2zM31,27.8a3.6,3.6 0 1,0 0,7.2a3.6,3.6 0 1,0 0,-7.2z" />
+</vector>

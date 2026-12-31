@@ -81,7 +81,7 @@ object Updater {
             return
         }
         busy = true; cancelled = false
-        val sizeTxt = if (rel.size > 0) "${mb(rel.size)} MB" else "ok. 48 MB"
+        val sizeTxt = if (rel.size > 0) "${mb(rel.size)} MB" else "ok. 21 MB"
         emit(Progress(1, "Krok 1/4 · Łączenie z serwerem", "Wersja ${rel.version}, rozmiar $sizeTxt", -1))
         Thread {
             val nm = app.getSystemService(android.app.NotificationManager::class.java)

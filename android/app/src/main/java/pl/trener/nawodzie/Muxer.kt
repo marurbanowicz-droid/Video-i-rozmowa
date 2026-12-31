@@ -96,24 +96,56 @@ object Muxer {
         } catch (e: Throwable) { discard(ctx, o); throw e }
     }
 
-    fun mux(ctx: Context, video: File, pcm: File, sampleRate: Int, channels: Int, offsetMs: Long, takenMs: Long, suffix: String = "", stamp: ((java.io.FileDescriptor) -> Unit)? = null): Uri? {
-        val ex = MediaExtractor()
+    /** Kolejne klatki filmu: ze zwykłego pliku MP4 albo z pliku przerwanego w trakcie ([Rescue.Film]). */
+    interface Source {
+        val fmt: MediaFormat
+        val t0: Long
+        val durUs: Long
+        /** Wpisuje klatkę do [buf] i zwraca jej długość (-1 – koniec); czas i rodzaj klatki są potem w [time] i [key]. */
+        fun next(buf: ByteBuffer): Int
+        val time: Long
+        val key: Boolean
+        fun close()
+    }
+
+    private class FileSource(video: File) : Source {
+        private val ex = MediaExtractor()
+        override val fmt: MediaFormat
+        override val t0: Long
+        override val durUs: Long
+        override var time = 0L; private set
+        override var key = false; private set
+        init {
+            try {
+                ex.setDataSource(video.absolutePath)
+                val i = (0 until ex.trackCount).firstOrNull { ex.getTrackFormat(it).getString(MediaFormat.KEY_MIME)?.startsWith("video/") == true }
+                    ?: throw IllegalStateException("brak ścieżki wideo")
+                fmt = ex.getTrackFormat(i)
+                ex.selectTrack(i)
+                t0 = ex.sampleTime.coerceAtLeast(0)
+                durUs = if (fmt.containsKey(MediaFormat.KEY_DURATION)) fmt.getLong(MediaFormat.KEY_DURATION) else Long.MAX_VALUE / 4
+            } catch (e: Throwable) { close(); throw e }
+        }
+        override fun next(buf: ByteBuffer): Int {
+            val n = ex.readSampleData(buf, 0)
+            if (n < 0) return n
+            time = ex.sampleTime; key = ex.sampleFlags and MediaExtractor.SAMPLE_FLAG_SYNC != 0
+            ex.advance()
+            return n
+        }
+        override fun close() { try { ex.release() } catch (_: Throwable) {} }
+    }
+
+    fun mux(ctx: Context, video: File, pcm: File, sampleRate: Int, channels: Int, offsetMs: Long, takenMs: Long, suffix: String = "", stamp: ((java.io.FileDescriptor) -> Unit)? = null,
+            rescued: Rescue.Film? = null): Uri? {
+        var src: Source? = null
         val aacFile = File(video.parentFile, video.nameWithoutExtension + ".aac.tmp")
         var reader: AacReader? = null
         var out: Out? = null
         var muxer: MediaMuxer? = null
         try {
-            ex.setDataSource(video.absolutePath)
-            var vTrack = -1
-            var vFmt: MediaFormat? = null
-            for (i in 0 until ex.trackCount) {
-                val f = ex.getTrackFormat(i)
-                if (f.getString(MediaFormat.KEY_MIME)?.startsWith("video/") == true) { vTrack = i; vFmt = f; break }
-            }
-            if (vTrack < 0 || vFmt == null) throw IllegalStateException("brak ścieżki wideo")
-            ex.selectTrack(vTrack)
-            val t0 = ex.sampleTime.coerceAtLeast(0)
-            val durUs = if (vFmt.containsKey(MediaFormat.KEY_DURATION)) vFmt.getLong(MediaFormat.KEY_DURATION) else Long.MAX_VALUE / 4
+            val film = rescued?.source() ?: FileSource(video); src = film
+            val vFmt = film.fmt; val t0 = film.t0; val durUs = film.durUs
 
             // dźwięk kodujemy do pliku tymczasowego (nie do pamięci) – długie nagrania nie wyczerpią pamięci aplikacji
             val aFmt = if (pcm.exists() && pcm.length() > 0 && sampleRate > 0)
@@ -142,15 +174,13 @@ object Muxer {
             }
             while (true) {
                 buf.clear()
-                val size = ex.readSampleData(buf, 0)
+                val size = film.next(buf)
                 if (size < 0) break
-                val t = ex.sampleTime
+                val t = film.time
                 writeAudioUpTo(t)
-                val flags = if (ex.sampleFlags and MediaExtractor.SAMPLE_FLAG_SYNC != 0) MediaCodec.BUFFER_FLAG_KEY_FRAME else 0
-                info.set(0, size, t, flags)
+                info.set(0, size, t, if (film.key) MediaCodec.BUFFER_FLAG_KEY_FRAME else 0)
                 m.writeSampleData(mv, buf, info)
                 lastV = maxOf(lastV, t)
-                ex.advance()
             }
             writeAudioUpTo(lastV + 100_000)
             m.stop()
@@ -165,7 +195,7 @@ object Muxer {
             throw e
         } finally {
             try { reader?.close() } catch (_: Throwable) {}
-            try { ex.release() } catch (_: Throwable) {}
+            src?.close()
             aacFile.delete()
         }
     }

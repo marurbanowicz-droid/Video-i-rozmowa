@@ -35,6 +35,7 @@ class SessionService : LifecycleService() {
             val app = ctx.applicationContext
             val wasRec = CamRec.recording != null
             CamRec.stopRec()
+            VoiceNote.stop(app)   // niedokończona notatka też zostaje zapisana
             Prefs.clearSession()
             Prefs.lastSession = System.currentTimeMillis()
             Engine.stop()
@@ -44,7 +45,7 @@ class SessionService : LifecycleService() {
             val stopper = object : Runnable {
                 override fun run() {
                     if (Engine.active) return   // w międzyczasie zaczęła się nowa sesja – usługa jest jej potrzebna
-                    val busy = CamRec.recording != null || CamRec.muxing
+                    val busy = CamRec.recording != null || CamRec.muxing || VoiceNote.processing
                     if (busy && android.os.SystemClock.elapsedRealtime() - t0 < 15 * 60_000) { mainHandler.postDelayed(this, 500); return }
                     app.stopService(Intent(app, SessionService::class.java))
                 }
@@ -59,6 +60,9 @@ class SessionService : LifecycleService() {
     private var coach = false
     private var camera = false
     private val ui = Engine.Ui { updateNotification() }
+    private val budgetR = object : Runnable { override fun run() { Budget.tick(this@SessionService); mainHandler.postDelayed(this, 15_000) } }
+
+    private val micR = object : Runnable { override fun run() { MicWatch.tick(this@SessionService); mainHandler.postDelayed(this, 2_000) } }
 
     override fun onCreate() {
         super.onCreate()
@@ -90,7 +94,8 @@ class SessionService : LifecycleService() {
         } else startForeground(ID, n)
         acquireLocks()
         Controls.start(this)
-        if (coach && camera) CamRec.bind(this, this)
+        if (coach && camera) { CamRec.bind(this, this); mainHandler.removeCallbacks(budgetR); mainHandler.postDelayed(budgetR, 1500) }
+        if (coach) { mainHandler.removeCallbacks(micR); mainHandler.postDelayed(micR, 2_000) }
         return START_NOT_STICKY
     }
 
@@ -141,6 +146,7 @@ class SessionService : LifecycleService() {
 
     override fun onDestroy() {
         Engine.removeUi(ui)
+        mainHandler.removeCallbacks(budgetR); mainHandler.removeCallbacks(micR)
         Controls.stop()
         running = false
         if (coach) CamRec.unbind()

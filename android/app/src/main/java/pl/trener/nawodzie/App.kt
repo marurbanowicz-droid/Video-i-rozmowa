@@ -40,7 +40,7 @@ class App : Application() {
         nm.createNotificationChannel(NotificationChannel(UpdateReceiver.CHANNEL, "Aktualizacje", NotificationManager.IMPORTANCE_DEFAULT))
         StandbyService.channels(this)
         // dokończenie zapisu nagrań przerwanych w poprzedniej sesji (zamknięcie aplikacji, brak miejsca)
-        mainHandler.postDelayed({ try { CamRec.recover(this) } catch (_: Exception) {} }, 1500)
+        mainHandler.postDelayed({ try { CamRec.recover(this) } catch (_: Exception) {}; try { VoiceNote.recover(this) } catch (_: Exception) {} }, 1500)
     }
 }
 
@@ -221,11 +221,15 @@ object AudioRouter {
             a.clearCommunicationDevice()
         } catch (_: Exception) {}
         mainHandler.postDelayed({
+            Controls.quiet(1500)
             try { target(am ?: return@postDelayed)?.let { am?.setCommunicationDevice(it) } } catch (_: Exception) {}
-            Controls.rebase(); Controls.reclaim()
+            Controls.rebase(); Controls.reclaim(); rebaseSoon()
         }, 300)
     }
     private var lastFix = 0L
+    // każde słuchawki mają w telefonie własną głośność – po przełączeniu zapamiętujemy ją jako nowy punkt odniesienia dla klawiszy
+    private val rebaseR = Runnable { if (am != null) Controls.rebase() }
+    private fun rebaseSoon() { mainHandler.removeCallbacks(rebaseR); mainHandler.postDelayed(rebaseR, 1400) }
     private val checkR = object : Runnable { override fun run() { verify(); mainHandler.postDelayed(this, 4000) } }
 
     private fun target(a: AudioManager): AudioDeviceInfo? {
@@ -250,10 +254,10 @@ object AudioRouter {
                 val now = android.os.SystemClock.elapsedRealtime()
                 if (now - lastFix < 1500) return
                 lastFix = now
-                selfUntil = now + 2500
+                selfUntil = now + 2500; Controls.quiet(1500)
                 if (mode == AudioManager.MODE_NORMAL) a.mode = AudioManager.MODE_IN_COMMUNICATION
                 a.setCommunicationDevice(want)
-                Controls.rebase(); Controls.reclaim()
+                Controls.rebase(); Controls.reclaim(); rebaseSoon()
             }
         } catch (_: Exception) {}
     }
@@ -267,6 +271,7 @@ object AudioRouter {
     fun start(ctx: Context) {
         val a = ctx.getSystemService(AudioManager::class.java); am = a
         prevMode = a.mode
+        Controls.quiet(2500)
         a.mode = AudioManager.MODE_IN_COMMUNICATION
         // głośność rozmowy: ostatnio ustawiona przez użytkownika; przy pierwszym użyciu maksimum (na wodzie musi być słychać)
         try {
@@ -311,7 +316,7 @@ object AudioRouter {
     fun stop() {
         val a = am ?: return
         cb?.let { a.unregisterAudioDeviceCallback(it) }; cb = null
-        mainHandler.removeCallbacks(checkR)
+        mainHandler.removeCallbacks(checkR); mainHandler.removeCallbacks(rebaseR)
         scoRx?.let { r -> try { appCtx?.unregisterReceiver(r) } catch (_: Exception) {} }; scoRx = null
         if (Build.VERSION.SDK_INT >= 31) try { (devListener as? AudioManager.OnCommunicationDeviceChangedListener)?.let { a.removeOnCommunicationDeviceChangedListener(it) } } catch (_: Exception) {}
         devListener = null
@@ -330,6 +335,7 @@ object AudioRouter {
     fun apply() {
         val a = am ?: return
         selfUntil = android.os.SystemClock.elapsedRealtime() + 2500
+        Controls.quiet(1500); rebaseSoon()
         val speaker = Prefs.speaker
         try {
             if (Build.VERSION.SDK_INT >= 31) {
@@ -354,7 +360,7 @@ object AppExit {
     fun quit(ctx: android.content.Context, activity: android.app.Activity? = null) {
         val app = ctx.applicationContext
         Prefs.standbyPaused = true
-        val wasRec = CamRec.recording != null
+        val wasRec = CamRec.recording != null || VoiceNote.recording
         if (Engine.role != Engine.Role.NONE) SessionService.endSession(app)
         StandbyService.stop(app)
         activity?.finishAndRemoveTask()
@@ -363,7 +369,7 @@ object AppExit {
         // czekamy, aż nagranie zostanie zapisane w Galerii (maks. 5 min), dopiero potem zamykamy proces
         val finish = object : Runnable {
             override fun run() {
-                if ((CamRec.muxing || CamRec.recording != null) && System.currentTimeMillis() - start < 300_000) { mainHandler.postDelayed(this, 1000); return }
+                if ((CamRec.muxing || CamRec.recording != null || VoiceNote.processing) && System.currentTimeMillis() - start < 300_000) { mainHandler.postDelayed(this, 1000); return }
                 try { app.getSystemService(android.app.NotificationManager::class.java).cancelAll() } catch (_: Exception) {}
                 android.os.Process.killProcess(android.os.Process.myPid())
             }

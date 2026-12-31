@@ -29,7 +29,9 @@ import java.util.Locale
 object VoiceNote {
     @Volatile var recording = false; private set
     @Volatile var startedAt = 0L; private set
-    @Volatile var processing = false; private set
+    private val jobs = java.util.concurrent.atomic.AtomicInteger(0)
+    /** Czy trwa zapis którejś notatki – aplikacja nie zamyka się, dopóki się nie skończy. */
+    val processing: Boolean get() = jobs.get() > 0
 
     private val lock = Any()
     private var out: OutputStream? = null
@@ -45,12 +47,12 @@ object VoiceNote {
         if (Engine.role == Engine.Role.NONE) { Notifier.toast("Notatkę można nagrać w trakcie sesji"); return }
         val app = ctx.applicationContext
         takenMs = System.currentTimeMillis()
-        val f = File(app.filesDir, "note_$takenMs.pcm")
+        val f = File(app.filesDir, "note_$takenMs.pcm"); val mf = metaOf(f)
         try { synchronized(lock) { out = BufferedOutputStream(FileOutputStream(f), 1 shl 16) } } catch (e: Exception) { Notifier.toast("Nie można zacząć notatki: ${e.message}"); return }
         pcm = f; rate = 0; channels = 1
         Engine.noteSink = { b, r, c ->
             synchronized(lock) {
-                if (rate == 0) { rate = r; channels = c }
+                if (rate == 0) { rate = r; channels = c; try { mf.writeText("$r,$c") } catch (_: Exception) {} }   // potrzebne, gdyby aplikacja została zamknięta w trakcie
                 try { out?.write(b) } catch (_: Exception) {}
             }
         }
@@ -71,10 +73,36 @@ object VoiceNote {
         val rr = r; val cc = c
         pcm = null
         val app = ctx.applicationContext
-        if (f == null || rr <= 0 || f.length() < rr * 2L * cc / 5) { f?.delete(); Notifier.toast("Notatka jest pusta – nie zapisano"); return }
-        processing = true
+        if (f == null || rr <= 0 || f.length() < rr * 2L * cc / 5) { f?.let { it.delete(); metaOf(it).delete() }; Notifier.toast("Notatka jest pusta – nie zapisano"); return }
+        jobs.incrementAndGet()
         val t = takenMs
-        Thread { try { process(app, f, rr, cc, t) } catch (e: Throwable) { Notifier.toast("Notatka: błąd zapisu (${e.message})") } finally { processing = false; f.delete() } }.start()
+        Thread {
+            try { process(app, f, rr, cc, t); f.delete(); metaOf(f).delete() }
+            catch (e: Throwable) { Notifier.toast("Notatka czeka na zapis (${e.message?.take(40)}). Spróbuję przy następnym uruchomieniu") }
+            finally { jobs.decrementAndGet() }
+        }.start()
+    }
+
+    private fun metaOf(f: File) = File(f.parentFile, f.nameWithoutExtension + ".meta")
+
+    /** Start aplikacji: notatki, których zapis się nie udał albo przerwało je zamknięcie aplikacji. */
+    fun recover(ctx: Context) {
+        val app = ctx.applicationContext
+        val left = app.filesDir.listFiles { f -> f.name.startsWith("note_") && f.name.endsWith(".pcm") }?.filter { it != pcm }?.sortedBy { it.name } ?: return
+        if (left.isEmpty()) return
+        jobs.incrementAndGet()
+        Thread {
+            try {
+                for (f in left) {
+                    val t = f.nameWithoutExtension.removePrefix("note_").toLongOrNull()
+                    val m = try { metaOf(f).readText().trim().split(",").map { it.toInt() } } catch (_: Exception) { listOf(48000, 1) }   // starsze wersje nie zapisywały opisu
+                    if (t == null || NoteStore.list.any { it.id == t } || f.length() < m[0] * 2L * m[1] / 5) { f.delete(); metaOf(f).delete(); continue }
+                    val hm = SimpleDateFormat("dd.MM HH:mm", Locale.US).format(Date(t))
+                    try { process(app, f, m[0], m[1], t); f.delete(); metaOf(f).delete(); Notifier.toast("Odzyskano notatkę z $hm") }
+                    catch (e: Throwable) { android.util.Log.w("VoiceNote", "recover", e); Notifier.toast("Notatka z $hm nadal czeka na zapis (${e.message?.take(40)})") }
+                }
+            } finally { jobs.decrementAndGet() }
+        }.start()
     }
 
     /** Dźwięk trafia do kolejki notatek; co z nim zrobić, wybiera użytkownik (albo ustawienia domyślne). */

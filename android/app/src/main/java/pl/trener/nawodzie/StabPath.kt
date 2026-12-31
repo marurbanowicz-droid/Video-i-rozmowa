@@ -240,8 +240,16 @@ class HorizonLock {
 // ======================================================================================
 // Tor wirtualnej kamery
 // ======================================================================================
-/** Orientacja telefonu w chwili klatki; [t] w sekundach, [m] telefon → świat, [elev] – wysokość z [HorizonLock]. */
-class PathSample(val t: Double, val m: DoubleArray, val elev: Double)
+/**
+ * Orientacja telefonu w chwili klatki; [t] w sekundach, [m] telefon → świat, [elev] – wysokość z [HorizonLock],
+ * [mate] – wskazany zawodnik, którego kadr ma się trzymać (patrz [Aim]).
+ */
+class PathSample(val t: Double, val m: DoubleArray, val elev: Double, val mate: Mate? = null) {
+    /** O ile (rad) cel kamery różni się od zwykłego: w bok i w górę. */
+    internal var turn = 0.0; internal var lift = 0.0
+}
+/** Kurs, wysokość i prędkość (w bok, rad/s) zawodnika; [hold] – jak mocno kadr ma się go trzymać (0 – wcale, 1 – całkiem). */
+class Mate(val yaw: Double, val elev: Double, val vYaw: Double, val hold: Double)
 
 /**
  * Najgładszy tor, który nadąża za telefonem i nie wychodzi poza zapas kadru. W każdej klatce rozwiązuje małe zadanie najmniejszych
@@ -255,7 +263,12 @@ class PathSmoother(private val fc: Double) {
     private var t1 = 0.0; private var t2 = 0.0
     private val past = ArrayDeque<PathSample>()                                // telefon z ostatniej ok. 1,2 s – do oceny, czy kamera jest prowadzona
 
-    fun reset() { v1 = null; v2 = null; past.clear() }
+    /** Trzymanie zawodnika: jak szybko kadr za nim nadąża (Hz) i jak daleko od środka w pionie może być (część wysokości kadru). */
+    var holdFc = 0.45; var edge = 0.36
+    /** Gdzie jest zawodnik względem kierunku telefonu: 0 – na wprost, ±1 – na granicy zapasu kadru (plus = w lewo). */
+    var side = 0.0; private set
+
+    fun reset() { v1 = null; v2 = null; past.clear(); side = 0.0 }
 
     /** Początek toru od danej orientacji (np. surowego obrazu z podglądu) – przejście do obrazu stabilizowanego jest wtedy płynne. */
     fun start(v: DoubleArray, t: Double) { reset(); v1 = v; t1 = t }
@@ -265,14 +278,15 @@ class PathSmoother(private val fc: Double) {
 
     /**
      * [w] – próbki od bieżącej klatki do najnowszej; [level] – horyzont poziomo; [lock] – stała wysokość horyzontu;
-     * [mH], [mV] – zapas kadru w bok i w pionie (rad).
+     * [mH], [mV] – zapas kadru w bok i w pionie, [high] – kąt widzenia filmu w pionie (rad).
      */
-    fun next(w: List<PathSample>, rot: Int, level: Boolean, lock: Boolean, mH: Double, mV: Double): DoubleArray {
+    fun next(w: List<PathSample>, rot: Int, level: Boolean, lock: Boolean, mH: Double, mV: Double, high: Double = 0.5): DoubleArray {
         val now = w[0]
         val p = v1
         if (p != null && (now.t - t1 > 0.25 || now.t <= t1)) reset()
         val lv = level && w.all { canLevel(it.m) }
-        fun goal(s: PathSample) = if (!lv) s.m else levelAt(yawOf(s.m), if (lock) s.elev else elevOf(s.m), rot)
+        aims(w, lv && lock, mH, mV, high)
+        fun goal(s: PathSample) = if (lv) levelAt(yawOf(s.m) + s.turn, (if (lock) s.elev else elevOf(s.m)) + s.lift, rot) else if (s.turn == 0.0 && s.lift == 0.0) s.m else turned(s)
         val base = v1 ?: goal(now)                     // układ odniesienia: poprzednia klatka
         val bT = mT(base)
         val er = rightAxis(rot); val eu = upAxis(rot)
@@ -288,6 +302,8 @@ class PathSmoother(private val fc: Double) {
         // prowadzenie kamery (np. za płynącym zawodnikiem): nachylenie z ostatnich 1,2 s – drżenie ręki i fala się w nim znoszą
         val vg = DoubleArray(3); val va = DoubleArray(3)
         velocity(w, bT, er, eu, g, a, ::goal, vg, va)
+        // przy trzymaniu zawodnika kamera dalej poruszy się tak jak on – samo przejście na niego się nie liczy (inaczej kadr by przestrzelił)
+        w[n - 1].mate?.let { if (it.hold > 0) vg[0] = (1 - it.hold) * va[0] + it.hold * it.vYaw * cos(elevOf(base)) }
         if (past.isEmpty() || now.t - past.last().t > 0.028) past.addLast(now)
         while (past.size > 2 && now.t - past.first().t > SPAN) past.removeFirst()
         val back = v2; val x2 = if (v1 != null && back != null) mLog(mMul(bT, back)) else null
@@ -299,7 +315,9 @@ class PathSmoother(private val fc: Double) {
             }
             val m = when (c) { 0 -> mH; 1 -> mV; else -> 0.0 }
             val h2 = when { x2 == null -> 0.0; c == 0 -> dot(x2, eu); c == 1 -> dot(x2, er); else -> dot(x2, EF) }
-            out[c] = solve(t, g[c], if (m > 0) a[c] else null, m, n, v1 != null, x2 != null, h2)
+            // zawodnik płynie równo (bez drżenia ręki), więc przy trzymaniu go w kadrze kamera może nadążać szybciej
+            val f = if (c == 0) fc + (holdFc - fc) * (now.mate?.hold ?: 0.0) else fc
+            out[c] = solve(t, g[c], if (m > 0) a[c] else null, m, n, v1 != null, x2 != null, h2, f)
         }
         val r = DoubleArray(3) { out[0] * eu[it] + out[1] * er[it] + out[2] * EF[it] }
         var v = mMul(base, qToM(qExp(r[0], r[1], r[2])))
@@ -312,6 +330,41 @@ class PathSmoother(private val fc: Double) {
         }
         v2 = v1; t2 = t1; v1 = v; t1 = now.t
         return v
+    }
+
+    /** Orientacja telefonu obrócona w bok (wokół pionu) i w górę (wokół poziomej osi w poprzek kierunku patrzenia). */
+    private fun turned(s: PathSample): DoubleArray {
+        val c = cos(s.turn); val q = sin(s.turn); val m = mMul(doubleArrayOf(c, -q, 0.0, q, c, 0.0, 0.0, 0.0, 1.0), s.m); val y = yawOf(m)
+        return if (s.lift == 0.0) m else mMul(qToM(qExp(sin(y) * s.lift, -cos(y) * s.lift, 0.0)), m)
+    }
+
+    /**
+     * Cel kamery przy trzymaniu zawodnika. W bok: zawodnik na środku. W pionie: kadr zostaje taki, jak prowadzi go trener (np. z latawcem),
+     * tylko zawodnik nie może wyjść poza jego krawędź. W obu kierunkach najwyżej tyle, ile daje zapas wokół wygładzonego ruchu telefonu –
+     * kadr oparty o granicę zapasu powtarzałby każde drgnięcie ręki.
+     */
+    private fun aims(w: List<PathSample>, lock: Boolean, mH: Double, mV: Double, high: Double) {
+        if (w.all { it.mate == null }) { side = 0.0; return }
+        val ref = yawOf(w[0].m); val all = past.filter { it.t < w[0].t - 0.005 } + w
+        val y = DoubleArray(all.size) { wrap(yawOf(all[it].m) - ref) }; val e = DoubleArray(all.size) { elevOf(all[it].m) }
+        for ((i, s) in w.withIndex()) {
+            val o = s.mate ?: continue
+            val own = all.size - w.size + i
+            // wygładzony ruch telefonu: prosta dopasowana do sąsiednich próbek (ok. ±0,5 s)
+            var s0 = 0.0; var s1 = 0.0; var s2 = 0.0; var y0 = 0.0; var y1 = 0.0; var e0 = 0.0; var e1 = 0.0
+            for ((j, q) in all.withIndex()) {
+                val d = q.t - s.t; val g = exp(-0.5 * (d / 0.25) * (d / 0.25))
+                s0 += g; s1 += g * d; s2 += g * d * d; y0 += g * y[j]; y1 += g * d * y[j]; e0 += g * e[j]; e1 += g * d * e[j]
+            }
+            val det = s0 * s2 - s1 * s1; val ok = det > 1e-6 * s0 * s0
+            val yMid = if (ok) (y0 * s2 - y1 * s1) / det else y0 / s0; val eMid = if (ok) (e0 * s2 - e1 * s1) / det else e0 / s0
+            val off = wrap(o.yaw - ref - yMid)
+            if (i == 0) side = if (mH > 1e-6) off / mH else 0.0
+            s.turn = o.hold * (yMid + off.coerceIn(-ROOM * mH, ROOM * mH) - y[own])
+            val now = if (lock) s.elev else e[own]; val want = now.coerceIn(o.elev - edge * high, o.elev + edge * high)
+            val lim = if (want > now) min(want, max(now, eMid + ROOM * mV)) else max(want, min(now, eMid - ROOM * mV))
+            s.lift = o.hold * (lim - now)
+        }
     }
 
     /** Prędkość celu i telefonu (nachylenie prostej z ostatnich [SPAN] sekund, z bufora i z przeszłości), rad/s. */
@@ -335,7 +388,7 @@ class PathSmoother(private val fc: Double) {
     }
 
     /** Minimum: Σ hᵢ(xᵢ−gᵢ)² + Λ Σ hᵢ(x″ᵢ)² przy |xᵢ−aᵢ| ≤ m. Zwraca x₀. */
-    private fun solve(t: DoubleArray, g: DoubleArray, a: DoubleArray?, m: Double, real: Int, hasPrev: Boolean, hist: Boolean, h2: Double): Double {
+    private fun solve(t: DoubleArray, g: DoubleArray, a: DoubleArray?, m: Double, real: Int, hasPrev: Boolean, hist: Boolean, h2: Double, fc: Double): Double {
         val n = t.size
         val lam = 1.0 / (2 * PI * fc).pow(4)
         val h = DoubleArray(n) { i -> val l = if (i > 0) t[i] - t[i - 1] else if (hasPrev) t[0] - t1 else t[1] - t[0]; val r = if (i < n - 1) t[i + 1] - t[i] else l; (l + r) / 2 }
@@ -390,6 +443,7 @@ class PathSmoother(private val fc: Double) {
     companion object {
         private const val SPAN = 1.2      // s – z jakiego czasu oceniane jest prowadzenie kamery
         private const val LEAD = 0.6      // s – jak długo przewidywany ruch trwa po końcu bufora
+        private const val ROOM = 0.85     // jaką część zapasu kadru może zająć przesunięcie w stronę zawodnika
         /** Siatka przewidywania za końcem bufora (s): gęsto na początku, dalej rzadziej, do 5 s. */
         private val EXT = DoubleArray(34) { i -> if (i < 10) (i + 1) / 30.0 else 1 / 3.0 + (i - 9) * 0.2 }
         /** Ustawienie „siła wygładzania” (0,2 / 0,35 / 0,6 / 1,0) → częstotliwość graniczna. */

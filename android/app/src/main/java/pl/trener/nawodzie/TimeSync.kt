@@ -215,14 +215,42 @@ object FrameLog {
     @Volatile var on = false; private set
     private const val MAX = 400_000
 
-    @Synchronized fun start() { n = 0; on = true }
+    // kopia na dysku, potrzebna tylko do odzyskania przerwanego nagrania; zapis w osobnym wątku, bo klatki przychodzą z wątku obrazu
+    private var io: java.util.concurrent.ExecutorService? = null
+    private var file: java.io.OutputStream? = null
+    private const val PART = 15
+
+    @Synchronized fun start(copy: File? = null) {
+        n = 0; on = true
+        if (copy != null) try { file = FileOutputStream(copy); io = java.util.concurrent.Executors.newSingleThreadExecutor() } catch (e: Exception) { file = null; Log.w(TAG, "frame log", e) }
+    }
     @Synchronized fun add(p: Long, c: Long) {
         if (!on || n >= MAX) return
         if (n > 0 && pts[n - 1] == p) return
         if (n == pts.size) { pts = pts.copyOf(n * 2); cap = cap.copyOf(n * 2) }
         pts[n] = p; cap[n] = c; n++
+        val f = file
+        if (f != null && n % PART == 0) {
+            val b = ByteBuffer.allocate(PART * 16)
+            for (i in n - PART until n) { b.putLong(pts[i]); b.putLong(cap[i]) }
+            try { io?.execute { try { f.write(b.array()) } catch (_: Exception) {} } } catch (_: Exception) {}
+        }
     }
-    @Synchronized fun stop(): Pair<LongArray, LongArray> { on = false; return pts.copyOf(n) to cap.copyOf(n) }
+    @Synchronized fun stop(): Pair<LongArray, LongArray> {
+        on = false
+        val f = file; val e = io; file = null; io = null
+        if (e != null) { try { e.execute { try { f?.close() } catch (_: Exception) {} } } catch (_: Exception) {}; e.shutdown() }
+        return pts.copyOf(n) to cap.copyOf(n)
+    }
+
+    /** Dziennik zapisany na dysku przez przerwane nagranie. */
+    fun read(f: File): Pair<LongArray, LongArray> {
+        val a = try { f.readBytes() } catch (_: Exception) { ByteArray(0) }
+        val b = ByteBuffer.wrap(a); val k = a.size / 16
+        val p = LongArray(k); val c = LongArray(k)
+        for (i in 0 until k) { p[i] = b.getLong(); c[i] = b.getLong() }
+        return p to c
+    }
 }
 
 /** Wszystko, co trzeba wiedzieć o czasie jednego nagrania; zapisywane po zakończeniu, liczone przy zapisie pliku. */
@@ -234,18 +262,24 @@ class RecTime(
     val stab: String,
 ) {
     var firstUtc = 0L; private set
+    /** Pierwsza klatka filmu: numer w dzienniku i chwila zrobienia (elapsedRealtime, ns). */
+    var first = 0; private set
+    var firstCap = 0L; private set
     var json: String? = null; private set
 
-    /** Pierwsze znaczniki klatek w pliku (µs, rosnąco) i czas trwania; ustala czas pierwszej klatki i tekst JSON. */
-    fun build(fileName: String, filePts: LongArray, durUs: Long, frames: Int) {
-        val k = match(filePts)
-        val gps = GpsClock.gps
+    /**
+     * Pierwsze znaczniki klatek w pliku (µs, rosnąco) i czas trwania; ustala czas pierwszej klatki i tekst JSON.
+     * Odzyskane nagranie: [known] – numer pierwszej klatki, [utc] – czas UTC przeliczony według zegara z chwili nagrywania.
+     */
+    fun build(fileName: String, filePts: LongArray, durUs: Long, frames: Int, known: Int? = null, utc: ((Long) -> Long)? = null, gps: Boolean = GpsClock.gps) {
+        val k = if (known != null && known in logCap.indices) known else match(filePts)
         val capNs = when {
             k != null -> logCap[k]
             logCap.isNotEmpty() -> logCap.firstOrNull { it >= startHintNs - delayMs * 1_000_000L } ?: logCap[0]
             else -> startHintNs - delayMs * 1_000_000L
         }
-        firstUtc = GpsClock.utcMs(capNs)
+        first = k ?: 0; firstCap = capNs
+        firstUtc = if (utc != null) utc(capNs) else GpsClock.utcMs(capNs)
         val fps = if (filePts.size >= 2 && filePts.last() > filePts[0]) (filePts.size - 1) * 1e6 / (filePts.last() - filePts[0]) else 0.0
         val o = JSONObject()
         o.put("format", "trener-na-wodzie/time/1")

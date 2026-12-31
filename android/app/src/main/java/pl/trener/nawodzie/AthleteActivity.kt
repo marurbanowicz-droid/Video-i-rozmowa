@@ -31,6 +31,7 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder
 /**
  * Ekran zawodnika (makieta J4): kto jest połączony, duży przycisk „Mówisz – dotknij, aby wyciszyć”, głośność − / % / +,
  * źródło dźwięku, wycisz wszystko, rozłącz. Poziomo duży przycisk stoi po lewej, reszta po prawej.
+ * Po chwili bez dotykania ekran gaśnie i blokuje się ([LockView]).
  */
 class AthleteActivity : AppCompatActivity(), Engine.Ui {
     private lateinit var title: TextView
@@ -49,6 +50,56 @@ class AthleteActivity : AppCompatActivity(), Engine.Ui {
     private lateinit var dataTxt: TextView
     private var rosterSig = ""
     private var builtAccent = 0
+
+    // ---------------- blokada ekranu ----------------
+    private lateinit var lock: LockView
+    private var resumed = false
+    private var pausedAt = 0L
+    private val lockR = Runnable { if (mayLock()) { locked = true; lock.lock(1800); Haptic.tick(); lockMode() } }
+    /** Sekundy bez dotykania do blokady (0 – wyłączona). W trybie push-to-talk przycisk na ekranie musi być stale pod ręką. */
+    private fun lockSec() = if (Prefs.talkMode == "ptt") 0 else Prefs.athLock
+    private fun mayLock() = !locked && resumed && hasWindowFocus() && lockSec() > 0 && Engine.active
+    private fun armLock() { mainHandler.removeCallbacks(lockR); if (mayLock()) mainHandler.postDelayed(lockR, lockSec() * 1000L) }
+
+    /** Paski systemu, jasność i obracanie zależnie od blokady. */
+    private fun lockMode() {
+        val black = locked && lock.dark
+        window.attributes = window.attributes.apply { screenBrightness = if (black) 0.01f else WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE }
+        androidx.core.view.WindowInsetsControllerCompat(window, window.decorView).apply {
+            systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            if (locked) hide(androidx.core.view.WindowInsetsCompat.Type.systemBars()) else show(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+        }
+        // w kieszeni telefon się obraca – czarny ekran nie ma czego przebudowywać
+        requestedOrientation = if (black) android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LOCKED else android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        ripple.running = talkingNow() && !locked
+    }
+
+    /** Z włączoną blokadą aplikacji boczny klawisz pokazuje od razu ten ekran, a nie blokadę telefonu z kodem. */
+    @Suppress("DEPRECATION")
+    private fun overKeyguard(on: Boolean) {
+        if (android.os.Build.VERSION.SDK_INT >= 27) setShowWhenLocked(on)
+        else if (on) window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED) else window.clearFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED)
+    }
+    private val screenRx = object : android.content.BroadcastReceiver() {
+        override fun onReceive(c: Context, i: Intent) {
+            // tylko gdy to ten ekran był przed chwilą na wierzchu
+            if (lockSec() > 0 && Prefs.athLockKey && Engine.active && (resumed || android.os.SystemClock.elapsedRealtime() - pausedAt < 2000)) { locked = true; lock.darkNow(); lockMode() }
+        }
+    }
+    private fun talkingNow() = !Engine.fullMute && (if (Prefs.talkMode == "ptt") Engine.pttActive else !Engine.athMuted)
+
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean { if (!locked) armLock(); return super.dispatchTouchEvent(ev) }
+    override fun onWindowFocusChanged(hasFocus: Boolean) { super.onWindowFocusChanged(hasFocus); if (hasFocus && !locked) armLock() else mainHandler.removeCallbacks(lockR) }
+    override fun onResume() {
+        super.onResume(); resumed = true; overKeyguard(lockSec() > 0 && Prefs.athLockKey)
+        if (locked) { if (lock.visibility != View.VISIBLE) lock.lock(4000) else lock.wake(); lockMode() } else armLock()
+    }
+    override fun onPause() { resumed = false; pausedAt = android.os.SystemClock.elapsedRealtime(); mainHandler.removeCallbacks(lockR); super.onPause() }
+    override fun onDestroy() {
+        try { unregisterReceiver(screenRx) } catch (_: Exception) {}
+        if (isFinishing) locked = false
+        super.onDestroy()
+    }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean = Controls.dispatch(event) || super.dispatchKeyEvent(event)
 
@@ -196,8 +247,15 @@ class AthleteActivity : AppCompatActivity(), Engine.Ui {
         }
         shell.background = GradientDrawable(if (wide) GradientDrawable.Orientation.LEFT_RIGHT else GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(TOP, BG))
         setContentView(shell)
+        lock = LockView(this).apply {
+            onDark = { lockMode() }
+            onOpen = { locked = false; lockMode(); armLock() }
+        }
+        (window.decorView as android.view.ViewGroup).addView(lock, android.view.ViewGroup.LayoutParams(-1, -1))
+        if (locked) lock.cover()
+        androidx.core.content.ContextCompat.registerReceiver(this, screenRx, android.content.IntentFilter(Intent.ACTION_SCREEN_OFF), androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED)
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
-            override fun handleOnBackPressed() { moveTaskToBack(true); Notifier.toast("Połączenie działa w tle") }
+            override fun handleOnBackPressed() { if (locked) { lock.wake(); return }; moveTaskToBack(true); Notifier.toast("Połączenie działa w tle") }
         })
         askBatteryOnce()
     }
@@ -260,7 +318,7 @@ class AthleteActivity : AppCompatActivity(), Engine.Ui {
 
         // duży przycisk
         val ptt = Prefs.talkMode == "ptt"
-        val talking = !Engine.fullMute && (if (ptt) Engine.pttActive else !Engine.athMuted)
+        val talking = talkingNow()
         face.animBg(if (talking) ACCENT else 0xFF0E1B23.toInt(), 220)
         (face.background as? GradientDrawable)?.setStroke(if (talking) 0 else dp(3), if (talking) Color.TRANSPARENT else ACCENT)
         val fg = if (talking) INK else ACCENT
@@ -273,7 +331,10 @@ class AthleteActivity : AppCompatActivity(), Engine.Ui {
             Engine.athMuted -> { talkTitle.text = "Wyciszony"; talkHint.text = "dotknij, aby mówić" }
             else -> { talkTitle.text = "Mówisz"; talkHint.text = "dotknij, aby wyciszyć" }
         }
-        ripple.running = talking
+        ripple.running = talking && !locked
+        lock.state(if (Engine.fullMute) "Wyciszono" else if (talking) "Mówisz" else "Wyciszony", talking,
+            if (Engine.athLink) "Połączono z trenerem" else Engine.athStatus, !Engine.athLink)
+        if (locked && ptt) { locked = false; lock.release(); lockMode() }     // trener włączył push-to-talk
 
         val pct = Vol.pct(this)
         volPct.text = "$pct%"; volTicks.pct = pct
@@ -332,6 +393,8 @@ class AthleteActivity : AppCompatActivity(), Engine.Ui {
     }
 
     private companion object {
+        /** Blokada przeżywa przebudowę ekranu po obróceniu telefonu; znika z końcem sesji. */
+        var locked = false
         const val SOFT = 0xFF1C2A33.toInt()
         const val TOP = 0xFF122430.toInt()
     }

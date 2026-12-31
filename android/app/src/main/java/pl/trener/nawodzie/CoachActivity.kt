@@ -56,6 +56,7 @@ class CoachActivity : AppCompatActivity(), Engine.Ui {
     private lateinit var root: FrameLayout
     private lateinit var frameBox: FrameLayout
     private lateinit var shade: Shade
+    private lateinit var followView: FollowView
     private lateinit var deck: Deck
     private lateinit var tape: ZoomTape
     private lateinit var dock: LinearLayout
@@ -78,6 +79,8 @@ class CoachActivity : AppCompatActivity(), Engine.Ui {
     private lateinit var info: LinearLayout
     private lateinit var savePill: TextView
     private lateinit var muteBanner: TextView
+    private lateinit var warnPill: TextView
+    private val warnHide = Runnable { showWarn(null) }
     private var peopleOpen = false
     private var volOpen = false
     private var rangeKey = ""
@@ -165,12 +168,13 @@ class CoachActivity : AppCompatActivity(), Engine.Ui {
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() { if (stabMenu != null) { closeStabMenu(); return }; moveTaskToBack(true); Notifier.toast("Sesja działa w tle. Zakończysz ją w ustawieniach lub w powiadomieniu.") }
         })
-        CamRec.onChange = camCb
+        CamRec.onChange = camCb; CamRec.onFollow = followCb
         askBatteryOnce()
     }
 
     override fun onDestroy() {
         if (CamRec.onChange === camCb) CamRec.onChange = null
+        if (CamRec.onFollow === followCb) CamRec.onFollow = null
         super.onDestroy()
     }
 
@@ -186,11 +190,12 @@ class CoachActivity : AppCompatActivity(), Engine.Ui {
         GpsClock.start(this)
         mainHandler.post(lmTick)
         NoteStore.asker = { askNote(it) }
+        Budget.onWarn = { showWarn(it) }
         syncZoom(); refresh()
     }
 
     override fun onStop() {
-        NoteStore.asker = null
+        NoteStore.asker = null; Budget.onWarn = null
         cardNote?.let { closeCard(true) }      // ekran znika: zapis tego, co zaznaczone
         closeStabMenu()
         Engine.removeUi(this)
@@ -262,6 +267,8 @@ class CoachActivity : AppCompatActivity(), Engine.Ui {
         frameBox.addView(preview, FrameLayout.LayoutParams(-1, -1))
         shade = Shade(this, orient)
         frameBox.addView(shade, FrameLayout.LayoutParams(-1, -1))
+        followView = FollowView(this)
+        frameBox.addView(followView, FrameLayout.LayoutParams(-1, -1))
         root.addView(frameBox, FrameLayout.LayoutParams(0, 0))
 
         // ---- taśma zoomu, przyciski i lista trybów: w układzie pionowym, w poziomie obrócone w całości ----
@@ -275,9 +282,12 @@ class CoachActivity : AppCompatActivity(), Engine.Ui {
             override fun onDown(e: MotionEvent) = true
             override fun onSingleTapUp(e: MotionEvent): Boolean {
                 if (peopleOpen || volOpen) { showPeople(false); showVol(false); Haptic.tick(); closed = System.currentTimeMillis() }
+                else if (CamRec.recording != null && Prefs.follow) touchAthlete(e)
                 return true
             }
+            override fun onSingleTapConfirmed(e: MotionEvent): Boolean { confirmAthlete(); return true }
             override fun onDoubleTap(e: MotionEvent): Boolean {
+                touched = 0; followView.cancel()
                 if (System.currentTimeMillis() - closed < 600) return true
                 Haptic.on(); tape.jump(if (abs(tape.zoom - 1f) < 0.05f) 3f else 1f)
                 return true
@@ -429,10 +439,16 @@ class CoachActivity : AppCompatActivity(), Engine.Ui {
             typeface = Fonts.extra; background = roundBg(ACCENT, dp(18).toFloat()); setPadding(dp(16), dp(9), dp(16), dp(9)); visibility = View.GONE; gravity = Gravity.CENTER
             setOnClickListener { Haptic.on(); if (Engine.allMute) Engine.setAllMute(false) else if (Engine.fullMute) Engine.toggleFullMute() else Engine.setSolo(null) }
         }
+        warnPill = text("", 13f, TXT).apply {
+            typeface = Fonts.bold; gravity = Gravity.CENTER; setPadding(dp(16), dp(9), dp(16), dp(9)); visibility = View.GONE
+            background = roundBg(0xF20C171E.toInt(), dp(18).toFloat()).apply { setStroke(dp(2), ACCENT) }
+            setOnClickListener { Haptic.tick(); showWarn(null) }
+        }
         info = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
             addView(muteBanner, LinearLayout.LayoutParams(-2, -2))
             addView(savePill, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(6) })
+            addView(warnPill, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(6) })
         }
         root.addView(info, FrameLayout.LayoutParams(-2, -2))
 
@@ -457,7 +473,7 @@ class CoachActivity : AppCompatActivity(), Engine.Ui {
         /** Widok wyśrodkowany w poziomie na [cx]. */
         fun center(v: View, cx: Int, y: Int, maxW: Int, vh: Int = -2) {
             v.layoutParams = FrameLayout.LayoutParams(-2, vh, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { val o = cx - w / 2; if (o >= 0) leftMargin = o else rightMargin = -o; topMargin = y }
-            if (v === info) muteBanner.maxWidth = maxW
+            if (v === info) { muteBanner.maxWidth = maxW; warnPill.maxWidth = maxW }
         }
         val bh = deckH
         if (orient == 0) {
@@ -495,8 +511,8 @@ class CoachActivity : AppCompatActivity(), Engine.Ui {
                 volScale.layoutParams = FrameLayout.LayoutParams(dp(92), h - dp(78), Gravity.TOP or Gravity.END).apply { topMargin = dp(66); rightMargin = x0 + dp(12) }
             }
             // timer między nazwą pokoju a taśmą zoomu
-            val free = dp(14 + 37 + 100)
-            brandName.maxWidth = dp(100)
+            val free = dp(14 + 37 + 128)
+            brandName.maxWidth = dp(120)
             val a = x0 + free; val b = w - bh + dp(20)
             val mid = (a + b) / 2
             val tc = if (orient == 1) mid else w - mid
@@ -720,6 +736,63 @@ class CoachActivity : AppCompatActivity(), Engine.Ui {
         } else muteBanner.animate().alpha(0f).translationY(-dp(12).toFloat()).scaleX(0.9f).scaleY(0.9f).setDuration(200).setInterpolator(null).withEndAction { muteBanner.visibility = View.GONE }.start()
     }
 
+    // ---------------- trzymanie zawodnika w kadrze ----------------
+    private var touched = 0             // 1 – wskazano zawodnika, 2 – puścić go, 3 – tryb bez śledzenia; czeka, czy nie będzie drugiego dotknięcia
+    private var hintFor = 0L
+    /** Dotknięcie obrazu w trakcie nagrania. */
+    private fun touchAthlete(e: MotionEvent) {
+        val w = followView.width; val h = followView.height
+        if (w == 0 || h == 0) return
+        val l = maxOf(w, h).toDouble()
+        touched = if (!CamRec.canFollow) 3 else if (followView.hit(e.x, e.y)) 2 else {
+            followView.ping(e.x, e.y)
+            CamRec.point((e.x - w / 2f) / l, (h / 2f - e.y) / l, resources.displayMetrics.xdpi / 25.4 / l, e.downTime)
+            1
+        }
+    }
+    private fun confirmAthlete() {
+        when (touched) {
+            1 -> { CamRec.follow(); Haptic.tick() }
+            2 -> { CamRec.unfollow(); Haptic.off() }
+            3 -> if (CamRec.recording != null && hintFor != CamRec.recStartedAt) { hintFor = CamRec.recStartedAt; Notifier.toast("Kadr trzyma zawodnika tylko w trybach SUPER, SUPER+H i HORYZONT") }
+        }
+        touched = 0
+    }
+    private val followCb: (Int) -> Unit = { e ->
+        if (::followView.isInitialized) followView.event(e)
+        when (e) {
+            CamRec.FOLLOW_ON -> { Haptic.on(); showWarn(null) }
+            CamRec.FOLLOW_NONE -> { Haptic.off(); showWarn("Nie widzę tu zawodnika. Dotknij go jeszcze raz.", 3_000) }
+            CamRec.FOLLOW_LOST -> { Haptic.lost(); showWarn("Zgubiłem zawodnika. Dotknij go, gdy znów będzie w kadrze.", 5_000) }
+        }
+    }
+
+    // ---------------- zapas nagrań i ostrzeżenia ----------------
+    /** Ostrzeżenie pod timerem: znika po kilkunastu sekundach albo po dotknięciu. */
+    private fun showWarn(t: String?, ms: Long = 15_000) {
+        mainHandler.removeCallbacks(warnHide)
+        if (!::warnPill.isInitialized) return
+        warnPill.animate().cancel()
+        if (t != null) {
+            warnPill.text = t; warnPill.visibility = View.VISIBLE; warnPill.alpha = 0f; warnPill.scaleX = 0.85f; warnPill.scaleY = 0.85f
+            warnPill.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(320).setInterpolator(OvershootInterpolator(1.3f)).withEndAction(null).start()
+            mainHandler.postDelayed(warnHide, ms)
+        } else warnPill.animate().alpha(0f).setDuration(200).setInterpolator(null).withEndAction { warnPill.visibility = View.GONE }.start()
+    }
+
+    /** Pod nazwą pokoju: połączenie i minuty, które jeszcze zmieszczą się w telefonie i wystarczy na nie baterii. */
+    private fun statusLine(): CharSequence {
+        val link = if (Engine.signalOpen) "POŁĄCZONO" else "ŁĄCZENIE…"
+        val m = if (Prefs.budgetShow) Budget.min else -1
+        val s = android.text.SpannableStringBuilder(link)
+        if (!Engine.signalOpen) s.setSpan(android.text.style.ForegroundColorSpan(ACCENT), 0, s.length, 33)
+        if (m >= 0) {
+            val a = s.length; s.append("  ●"); s.setSpan(android.text.style.ForegroundColorSpan(ACCENT), a, s.length, 33)
+            val b = s.length; s.append(if (m >= 600) " 10 H+" else " $m MIN"); if (m <= 10) s.setSpan(android.text.style.ForegroundColorSpan(ACCENT), b, s.length, 33)
+        }
+        return s
+    }
+
     // ---------------- karta po notatce ----------------
     private var cardNote: NoteStore.Note? = null
     private var card: View? = null
@@ -846,6 +919,8 @@ class CoachActivity : AppCompatActivity(), Engine.Ui {
             Prefs.stabChoice = m
             Haptic.tick(); refresh(); CamRec.rebind()
         }, lp())
+        if (Prefs.follow) box.addView(text("W trybach SUPER, SUPER+H i HORYZONT dotknij zawodnika w trakcie nagrania, a kadr będzie go trzymał na środku. " +
+            "Ponowne dotknięcie go puszcza.", 12f, col(R.color.mut)), lp(top = dp(4)))
         box.addView(head("JAKOŚĆ"), lp(top = dp(14)))
         box.addView(choice(listOf("HD" to "HD 720p", "FHD" to "Full HD 1080p", "UHD" to "4K"), Prefs.quality) { q ->
             if (CamRec.recording != null) { Notifier.toast("Zatrzymaj nagrywanie, aby zmienić jakość"); return@choice }
@@ -869,6 +944,8 @@ class CoachActivity : AppCompatActivity(), Engine.Ui {
             }, lp())
             box.addView(text("Dotknij wartości, aby wyzerować.", 12f, col(R.color.mut)), lp(top = dp(4)))
         }
+        box.addView(head("ILE JESZCZE NAGRAM"), lp(top = dp(14)))
+        box.addView(text(Budget.details(), 15f), lp(top = dp(4)))
         MaterialAlertDialogBuilder(this).setTitle("Obraz").setView(ScrollView(this).apply { addView(box) }).setPositiveButton("Zamknij", null).show()
     }
 
@@ -945,11 +1022,11 @@ class CoachActivity : AppCompatActivity(), Engine.Ui {
         if (peoplePill.text.toString() != pt) peoplePill.text = pt
         peoplePill.contentDescription = "Połączeni: $on z ${all.size}, otwórz"
         brandName.text = roomName()
-        brandSub.text = if (Engine.signalOpen) "POŁĄCZONO" else "ŁĄCZENIE…"
-        brandSub.setTextColor(if (Engine.signalOpen) 0xE0FFFFFF.toInt() else ACCENT)
-        val soloName = Engine.soloCid?.let { id -> all.firstOrNull { it.cid == id }?.name }
+        brandSub.text = statusLine(); brandSub.setTextColor(0xE0FFFFFF.toInt())
+        brand.contentDescription = "Panel pokoju" + if (Prefs.budgetShow && Budget.min >= 0) ". Nagrasz jeszcze ok. ${Budget.min} min" else ""
+        val solo1 = if (Engine.soloCid != null) Engine.soloName else null
         banner(if (Engine.allMute) "PONTON – wyciszono wszystkich · dotknij, aby przywrócić" else if (Engine.fullMute) "Wyciszono wszystko · dotknij, aby przywrócić"
-            else if (soloName != null) "Mówisz tylko do: $soloName · dotknij, aby wrócić" else null)
+            else if (solo1 != null) (if (Engine.soloUp) "Mówisz tylko do: $solo1 · dotknij, aby wrócić" else "$solo1 bez połączenia, nikt Cię nie słyszy · dotknij, aby mówić do wszystkich") else null)
         updateRecTime()
         // kwadraty osób – przebudowa tylko przy zmianie (odświeżanie co 2 s gubiłoby dotknięcia)
         val sig = roomCode() + "#" + Engine.soloCid + "#" + Engine.signalOpen + "#" + all.joinToString("|") { "${it.cid}:${it.name}:${it.status}:${it.muted}:${it.sendOn}" }
@@ -978,9 +1055,9 @@ class CoachActivity : AppCompatActivity(), Engine.Ui {
                     text = initials(a.name)
                     background = GradientDrawable().apply {
                         cornerRadius = dp(12).toFloat()
-                        if (off) { setColor(Color.TRANSPARENT); setStroke(dp(1), LINE, dp(4).toFloat(), dp(3).toFloat()) } else setColor(if (solo) ACCENT else TILE)
+                        if (off) { setColor(Color.TRANSPARENT); setStroke(dp(1), if (solo) ACCENT else LINE, dp(4).toFloat(), dp(3).toFloat()) } else setColor(if (solo) ACCENT else TILE)
                     }
-                    setTextColor(if (off) MUT else if (solo) INK else TXT)
+                    setTextColor(if (off) (if (solo) ACCENT else MUT) else if (solo) INK else TXT)
                     contentDescription = "${a.name}${if (off) " – brak połączenia" else ""}: dotknij, aby wyciszyć; przytrzymaj, aby mówić tylko do tej osoby"
                     setOnClickListener { val m = a.muted; Engine.toggleAthleteMute(a.cid); if (m) Haptic.on() else Haptic.off() }
                     setOnLongClickListener { Engine.setSolo(if (solo) null else a.cid); Haptic.heavy(); true }

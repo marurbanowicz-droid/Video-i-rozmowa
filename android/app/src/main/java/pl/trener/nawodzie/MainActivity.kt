@@ -22,6 +22,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var codeIn: EditText
     private lateinit var asCoachBox: android.widget.CheckBox
     private lateinit var resumeBtn: View
+    private lateinit var shareBtn: TextView
     private lateinit var updBtn: com.google.android.material.button.MaterialButton
     private lateinit var verTxt: TextView
     private lateinit var webLinkTxt: TextView
@@ -67,6 +68,7 @@ class MainActivity : AppCompatActivity() {
             else -> {}
         }
         StandbyService.ensure(this)
+        showToday()
         val s = Prefs.session()
         resumeBtn.visibility = if (s != null) View.VISIBLE else View.GONE
         (resumeBtn as TextView).text = if (s?.optString("role") == "coach") "↻ Wznów sesję trenera (${Prefs.currentRoom().name})"
@@ -74,6 +76,12 @@ class MainActivity : AppCompatActivity() {
                                        else "↻ Wznów połączenie (pokój ${s?.optString("room")})"
         if (s != null && Prefs.resumeAfterUpdate) { Prefs.resumeAfterUpdate = false; resume() }
     }
+
+    /** Przycisk udostępniania pojawia się, gdy są dzisiejsze nagrania. */
+    private fun showToday() = Thread {
+        val f = Today.films(applicationContext)
+        onMain { shareBtn.text = "Udostępnij dzisiejsze nagrania\n${f.label}"; shareBtn.visibility = if (f.uris.isEmpty() || !Prefs.shareBtn) View.GONE else View.VISIBLE }
+    }.start()
 
     private fun handleIntent(i: Intent?) {
         val data = i?.data
@@ -113,6 +121,8 @@ class MainActivity : AppCompatActivity() {
             addView(button("Jestem trenerem") { askAndStartCoach() }, lp(top = dp(12)))
             addView(button("Jestem zawodnikiem") { asCoachBox.isChecked = false; showJoin(Prefs.lastRoom) }, lp(top = dp(12)))
             addView(button("Dołączam jako trener") { asCoachBox.isChecked = true; showJoin(Prefs.lastRoom) }, lp(top = dp(12)))
+            shareBtn = button("") { Today.share(this@MainActivity) }.apply { visibility = View.GONE }
+            addView(shareBtn, lp(top = dp(12)))
             updBtn = button("⬆ Aktualizacja", "warn") { Updater.available?.let { showUpdateDialog(it) } }
             updBtn.visibility = View.GONE
             addView(updBtn, lp(top = dp(12)))

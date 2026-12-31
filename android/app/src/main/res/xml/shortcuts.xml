@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="share_today"
+        android:enabled="true"
+        android:icon="@drawable/ic_share_short"
+        android:shortcutShortLabel="@string/sc_share"
+        android:shortcutLongLabel="@string/sc_share_long"
+        android:shortcutDisabledMessage="@string/sc_share_off">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="pl.trener.nawodzie"
+            android:targetClass="pl.trener.nawodzie.ShareTodayActivity" />
+    </shortcut>
+</shortcuts>
