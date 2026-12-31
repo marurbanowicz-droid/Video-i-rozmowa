@@ -317,9 +317,19 @@ object Engine {
         onMain { AudioRouter.start(app) }
     }
 
+    /** Wyciszanie szumów telefonu w trakcie rozmowy. WebRTC przełącza je tylko przy starcie mikrofonu i nie udostępnia, stąd sięgnięcie do jego pól. */
+    private fun systemNoise(on: Boolean) {
+        try {
+            fun get(o: Any, n: String): Any? = o.javaClass.getDeclaredField(n).apply { isAccessible = true }.get(o)
+            val ns = get(get(adm ?: return, "audioInput") ?: return, "effects")?.let { get(it, "ns") } as? android.media.audiofx.NoiseSuppressor ?: return
+            ns.enabled = on
+            Log.i(TAG, "wyciszanie szumów telefonu: ${ns.enabled}")
+        } catch (e: Throwable) { Log.w(TAG, "systemNoise", e) }
+    }
+
     private fun makeLocalTrack(ns: Boolean, wind: Boolean) {
         val f = factory ?: return
-        if (role == Role.ATHLETE && !athAsCoach) try { adm?.setNoiseSuppressorEnabled(ns) } catch (_: Throwable) {}      // działa od razu, bez nowej sesji
+        if (role == Role.ATHLETE && !athAsCoach) systemNoise(ns)
         val mc = MediaConstraints()
         mc.mandatory.add(MediaConstraints.KeyValuePair("googEchoCancellation", "true"))
         mc.mandatory.add(MediaConstraints.KeyValuePair("googNoiseSuppression", ns.toString()))
