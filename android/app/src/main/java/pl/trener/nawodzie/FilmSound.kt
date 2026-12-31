@@ -218,8 +218,8 @@ object FilmSound {
     /** Brakujące głosy dotarły po zapisie: ten sam film z kompletem zastępuje poprzedni w Galerii. */
     fun addVoices(i: Item) {
         val made = voices(i.taken, i.pcm, i.sr, i.ch, i.o.optLong("t0"), i.m16, i.v16) ?: return
-        i.o.put("voices", org.json.JSONArray(made.names)).put("voices_done", made.complete); store(i)
-        if (made.names.isEmpty() || Prefs.voiceWhere == "file") return
+        i.o.put("voices", org.json.JSONArray(made.names)); store(i)
+        if (made.names.isEmpty() || Prefs.voiceWhere == "file") { i.o.put("voices_done", made.complete); store(i); return }
         for ((w, old) in i.saved(app)) {
             val first = i.o.optString("first", i.o.getJSONObject("saved").keys().next()) == w.key
             val uri = film(i, w, old, if (first) i.suffix else "${i.suffix}_${w.file}") { true }.second
@@ -227,6 +227,8 @@ object FilmSound {
             if (CamRec.lastUri == old) CamRec.lastUri = uri
             try { app.contentResolver.delete(old, null, null) } catch (e: Exception) { Log.w(TAG, "stary film", e) }
         }
+        // dopiero teraz: zamknięcie aplikacji w trakcie nie zostawi filmu bez kompletu głosów
+        i.o.put("voices_done", made.complete); store(i)
         Notifier.toast("Film z ${java.text.SimpleDateFormat("HH:mm", java.util.Locale.US).format(java.util.Date(i.taken))} ma już głos: ${made.names.joinToString(", ")}")
     }
     private fun store(i: Item) = File(i.dir, "info.json").writeText(i.o.toString())
