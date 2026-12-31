@@ -874,15 +874,16 @@ object Engine {
 
     private fun isOpen(l: Link?) = l?.dc?.state() == DataChannel.State.OPEN
     /** Kanał do zawodnika: osobne połączenie danych, a gdy go nie ma – kanał z połączenia głosowego (tylko aplikacja). */
-    private fun chanTo(cid: String): Link? {
-        dataLinks[cid]?.takeIf { isOpen(it) }?.let { return it }
-        val a = athletes[cid] ?: return null
-        return a.media?.takeIf { a.app && isOpen(it) }
+    private fun chanTo(cid: String): Link? = live(dataLinks[cid], athletes[cid]?.let { a -> a.media?.takeIf { a.app } })
+    /** Z dwóch kanałów ten, który naprawdę działa: po powrocie zasięgu stary kanał jeszcze przez chwilę wygląda na otwarty, a wiadomości w nim przepadają. */
+    private fun live(a: Link?, b: Link?): Link? {
+        val x = a?.takeIf { isOpen(it) }; val y = b?.takeIf { isOpen(it) }
+        return x?.takeIf { isUp(it) } ?: y?.takeIf { isUp(it) } ?: x ?: y
     }
     private fun sendTo(cid: String, o: JSONObject): Boolean { val l = chanTo(cid) ?: return false; dcSend(l, o); return true }
     private fun broadcast(o: JSONObject) = (dataLinks.keys + athletes.keys).forEach { sendTo(it, o) }
     /** Zawodnik → trener: połączenie danych, a w zapasie kanał połączenia głosowego. */
-    private fun athChan(): Link? = athData?.takeIf { isOpen(it) } ?: athMedia?.takeIf { isOpen(it) }
+    private fun athChan(): Link? = live(athData, athMedia)
     private fun cfgMsg() = JSONObject().put("t", "cfg").put("kbps", Prefs.kbps).put("turn", Prefs.turnUrl)
     /** Pierwsze wiadomości do zawodnika po otwarciu kanału. */
     private fun sendInit(l: Link) {
