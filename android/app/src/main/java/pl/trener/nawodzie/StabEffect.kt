@@ -53,6 +53,7 @@ import kotlin.math.sqrt
  *  - [FrameMeta]: dla każdej klatki czas naświetlania, czas odczytu matrycy, rzeczywisty zoom i obiektyw (z aparatu).
  *  - [StabEngine]: przetwarzanie w OpenGL (jeden wątek dla podglądu i nagrania) – wirtualna kamera z dużym zapasem kadru,
  *    obrót 3D osobno dla 9 pasów klatki (korekta „galaretki”), nagranie z wyprzedzeniem, podgląd w trakcie nagrania z tego samego obrazu.
+ *  - trzymanie zawodnika w kadrze: silnik przygotowuje małe wycinki obrazu, a szuka w nich osobny wątek (Follow.kt).
  *  - [StabLog]: opcjonalny zapis danych do kalibracji.
  */
 
@@ -368,6 +369,8 @@ vec3 rgb(vec2 t) {
     return vec3(y + 1.5748 * c.y, y - 0.1873 * c.x - 0.4681 * c.y, y + 1.8556 * c.x);
 }
 $FS_PICK"""
+        // wycinek do śledzenia zawodnika: jasność i kolor wprost (zakres jak w filmie), poza obrazem powtórzony brzeg
+        private val FS_LOOK = FS_YC.replace("vec3(y + 1.5748 * c.y, y - 0.1873 * c.x - 0.4681 * c.y, y + 1.8556 * c.x)", "vec3(0.0627 + 0.8588 * y, 0.50196 + 0.8784 * c)").replace(" * inb", "")
         private const val VS_COPY = """
 attribute vec4 aPosition;
 attribute vec4 aTexCoord;
@@ -551,6 +554,27 @@ void main() { gl_FragColor = texture2D(sTex, vT); }"""
     private var lastLam = 0.0
     private var logSession = -1
 
+    // ---- trzymanie zawodnika w kadrze ----
+    /** Obraz pokazany na ekranie: chwila (uptime, ms), klatka, kierunek wirtualnej kamery, ogniskowa / dłuższy bok kadru. */
+    private class Shown(val at: Long, val ts: Long, val v: DoubleArray, val f: Double, val rot: Int)
+    /** Wskazany zawodnik: [first] – wycinek z chwili dotknięcia; [st] – ostatni wynik (czas, kurs, wysokość, prędkości, skala). */
+    private class Chase(val first: Look, val f: Found, var fed: Long) {
+        val look = Look(Tracker.W, Tracker.H); val bytes = ByteArray(Tracker.W * Tracker.H * 4)
+        val st = doubleArrayOf(first.t, f.yaw, f.elev, 0.0, 0.0, first.s)
+        var sync = 0L; var busy = false; var tracker: Tracker? = null; var held = false; var id = 0
+        @Volatile var seen = true; @Volatile var size = 1.0
+    }
+    private val shown = ArrayDeque<Shown>()
+    private val aim = Aim(); private val ao = DoubleArray(5)
+    private var aimOn = false                                          // kadr trzyma zawodnika albo właśnie od niego wraca
+    private var pick: Chase? = null; private var picked = false        // obiekt pod palcem (czeka, czy nie będzie drugiego dotknięcia)
+    private var chase: Chase? = null
+    private var progLook: Prog? = null
+    private var lookTex = 0; private var lookFbo = 0; private var lookPbo = 0
+    private val calcThread = lazy { HandlerThread("follow").apply { start() } }
+    private val calc by lazy { Handler(calcThread.value.looper) }
+    private val feeder = Runnable { try { feed() } catch (e: Exception) { Log.e(TAG, "follow", e); letGo(CamRec.FOLLOW_LOST) } }
+
     // ---- czas i odliczanie wpalane w obraz (tylko film; na ekranie pokazuje je interfejs) ----
     private val stamp = if (Prefs.watermark) Stamp() else null
     // tekstury napisów po 3 na zmianę: nowy napis nie czeka, aż karta graficzna skończy rysować poprzednią klatkę
@@ -591,7 +615,7 @@ void main() { gl_FragColor = texture2D(sTex, vT); }"""
         makeGrid()
         progOes = Prog(link(VS_WARP, FS_OES))
         if (!pass) {
-            if (es3) { progYc = Prog(link(VS_WARP, FS_YC)); copyY = Copy(link(VS_COPY, FS_COPY_Y)); copyC = Copy(link(VS_COPY, FS_COPY_C)) }
+            if (es3) { progYc = Prog(link(VS_WARP, FS_YC)); copyY = Copy(link(VS_COPY, FS_COPY_Y)); copyC = Copy(link(VS_COPY, FS_COPY_C)); progLook = Prog(link(VS_WARP, FS_LOOK)) }
             else { prog2d = Prog(link(VS_WARP, FS_2D)); copyRgb = Copy(link(VS_COPY, FS_COPY)) }
         }
         if (stamp != null) {
@@ -720,7 +744,7 @@ void main() { gl_FragColor = texture2D(sTex, vT); }"""
      */
     private fun virtual(path: PathSmoother, p: Port, w: List<PathSample>, bs: Array<DoubleArray>, fd: Fd, rot: Int, corners: List<DoubleArray>): DoubleArray {
         val a = angles(p, fd, w[0].m, rot)
-        val v = path.next(w, rot, horizon, hLock, a.marginH, a.marginV)
+        val v = path.next(w, rot, horizon, hLock, a.marginH, a.marginV, a.height)
         lastLam = 0.0
         if (fits(p, bs, v, fd, corners)) return v
         val m = bs[NB / 2]
@@ -823,6 +847,7 @@ void main() { gl_FragColor = texture2D(sTex, vT); }"""
         val dt = if (fresh) 1.0 / 30 else (tC - lastTc) / 1e9
         lastTc = tC; lastVideoMs = lastFrameMs
         if (fresh) {
+            drop(); pick = null; aim.clear(); aimOn = false; shown.clear()
             path.reset(); screen.start(o, fd.tMid / 1e9 - dt); lock.start(Motion.meanElev(fd.tMid) ?: el)
             ringStart = 0; ringCount = 0; lastScreenTs = 0
         }
@@ -835,6 +860,8 @@ void main() { gl_FragColor = texture2D(sTex, vT); }"""
         drawScreen(p, ts, tC, e, smp, m)
         if (ringOk) {
             while (ringCount > 1 && ringTc[(ringStart + ringCount - 1) % ringTex.size] - ringTc[ringStart] >= lookNs - slackNs) emit(p, rot, film)
+            if (chase != null) { if (film) feeder.run() else letGo(CamRec.FOLLOW_OFF) }
+            else if (aimOn && aim.over(ringSmp[ringStart]?.t ?: smp.t)) { aim.clear(); aimOn = false }
             return
         }
         if (!film) return
@@ -865,7 +892,12 @@ void main() { gl_FragColor = texture2D(sTex, vT); }"""
         val s = if (slot >= 0) ringSmp[slot] ?: smp else smp
         val corners = place(p, sp.outputs)
         val bs = bands(fd)
-        val v = if (bs != null) virtual(screen, p, listOf(PathSample(fd.tMid / 1e9, bs[NB / 2], s.elev)), bs, fd, rot, corners) else null
+        val v = if (bs != null) virtual(screen, p, listOf(aimed(fd.tMid / 1e9, bs[NB / 2], s.elev)), bs, fd, rot, corners) else null
+        if (v != null && slot >= 0) {
+            val f = fd.fN * fd.cz * fd.k
+            shown.addLast(Shown(SystemClock.uptimeMillis(), t, v, f, rot)); while (shown.size > 24) shown.removeFirst()
+            mark(fd.tMid / 1e9, v, f, rot)
+        }
         draw(p, sp.outputs, if (slot >= 0) ringSrc(p, slot) else oes(p), homs(p, bs, v, fd), t, t, rot, true, film = false)
     }
 
@@ -899,8 +931,8 @@ void main() { gl_FragColor = texture2D(sTex, vT); }"""
         }
     }
 
-    private fun drawWarp(p: Port, src: Src, pre: FloatArray, hs: FloatArray, ow: Int, oh: Int, fine: Boolean) {
-        val pg = (when (src.kind) { 0 -> progOes; 1 -> prog2d; else -> progYc }) ?: return
+    private fun drawWarp(p: Port, src: Src, pre: FloatArray, hs: FloatArray, ow: Int, oh: Int, fine: Boolean, prog: Prog? = null) {
+        val pg = prog ?: (when (src.kind) { 0 -> progOes; 1 -> prog2d; else -> progYc }) ?: return
         GLES20.glDisable(GLES20.GL_BLEND)
         GLES20.glUseProgram(pg.id)
         if (src.kind == 2) {
@@ -1045,14 +1077,201 @@ void main() { gl_FragColor = texture2D(sTex, vT); }"""
         val bs = if (rawCal) null else bands(fd)
         val v = if (bs != null) {
             val w = ArrayList<PathSample>(ringCount)
-            w.add(PathSample(fd.tMid / 1e9, bs[NB / 2], ringSmp[slot]!!.elev))
-            for (k in 1 until ringCount) w.add(ringSmp[(slot + k) % n]!!)
+            w.add(aimed(fd.tMid / 1e9, bs[NB / 2], ringSmp[slot]!!.elev))
+            for (k in 1 until ringCount) { val s = ringSmp[(slot + k) % n]!!; w.add(if (aimOn) aimed(s.t, s.m, s.elev) else s) }
             virtual(path, p, w, bs, fd, rot, corners)
         } else null
         // znacznik czasu przesunięty o stałą wartość: odstępy między klatkami w filmie są dokładnie takie, jak przy nagrywaniu
         draw(p, p.outputs, ringSrc(p, slot), homs(p, bs, v, fd), ts, ts + lookNs, rot, true)
         logFrame(p, ts, ts + lookNs, fd)
         ringStart = (ringStart + 1) % n; ringCount--
+    }
+
+    // =========================================================================
+    // Trzymanie zawodnika w kadrze
+    // =========================================================================
+    /** Czy w tym nagraniu da się trzymać zawodnika (potrzebny bufor z wyprzedzeniem). */
+    fun canFollow() = ringOk && es3 && !rawCal && !pass
+
+    /**
+     * Palec dotknął obrazu w punkcie ([x], [y]) – od środka kadru, w prawo i w górę, w jednostkach dłuższego boku kadru; [mm] – 1 mm ekranu
+     * w tych samych jednostkach, [at] – chwila dotknięcia (uptime). Sprawdza, co tam jest; śledzenie zaczyna dopiero [follow].
+     */
+    fun point(x: Double, y: Double, mm: Double, at: Long) = handler.post {
+        picked = true
+        pick = try { grab(x, y, mm, at) } catch (e: Exception) { Log.e(TAG, "point", e); null }
+    }
+
+    /** To było pojedyncze dotknięcie: od teraz kadr trzyma wskazany obiekt. */
+    fun follow() = handler.post {
+        val c = pick; pick = null
+        if (!picked) return@post
+        picked = false
+        if (c == null || released) { CamRec.followEvent(CamRec.FOLLOW_NONE); return@post }
+        drop(); chase = c; c.id = aim.begin(c.first.t, c.f.yaw, c.f.elev); aimOn = true
+        feeder.run()
+    }
+
+    /** Kadr wraca do ruchu telefonu. */
+    fun unfollow() = handler.post { letGo(CamRec.FOLLOW_OFF) }
+
+    private fun letGo(event: Int) {
+        if (chase == null) return
+        drop(); aim.release(lastTc / 1e9)
+        CamRec.followEvent(event)
+    }
+    private fun drop() {
+        handler.removeCallbacks(feeder); CamRec.mark = null
+        val c = chase ?: return
+        chase = null
+        if (c.sync != 0L) { GLES30.glDeleteSync(c.sync); c.sync = 0 }
+    }
+
+    private fun aimed(t: Double, m: DoubleArray, elev: Double): PathSample {
+        if (!aimOn) return PathSample(t, m, elev)
+        aim.at(t, ao); return PathSample(t, m, elev, Mate(ao[0], ao[1], ao[4], ao[2]))
+    }
+
+    private fun dirOf(yaw: Double, elev: Double) = doubleArrayOf(kotlin.math.cos(elev) * kotlin.math.cos(yaw), kotlin.math.cos(elev) * kotlin.math.sin(yaw), kotlin.math.sin(elev))
+    private fun dot3(a: DoubleArray, b: DoubleArray) = a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+
+    /** Miejsce zawodnika na ekranie – dla ramki rysowanej przez interfejs. */
+    private fun mark(t: Double, v: DoubleArray, f: Double, rot: Int) {
+        val c = chase
+        if (c == null || !c.held) { CamRec.mark = null; return }
+        aim.at(t, ao)
+        val q = mV(mT(v), dirOf(ao[3], ao[1])); val z = -q[2]
+        if (z < 0.1) { CamRec.mark = null; return }
+        CamRec.mark = CamRec.Mark((dot3(q, rightAxis(rot)) / z * f).toFloat(), (dot3(q, upAxis(rot)) / z * f).toFloat(),
+            (c.f.w * c.size * f).toFloat(), (c.f.h * c.size * f).toFloat(), c.seen, screen.side.toFloat())
+    }
+
+    /** Obiekt pod palcem w klatce, która była wtedy na ekranie. */
+    private fun grab(x: Double, y: Double, mm: Double, at: Long): Chase? {
+        val p = ports.firstOrNull { it.video && !it.screen } ?: return null
+        if (released || !canFollow() || ringCount == 0) return null
+        val s = shown.lastOrNull { it.at <= at - 35 } ?: shown.firstOrNull() ?: return null      // obraz dociera na ekran po ok. 35 ms
+        val slot = (0 until ringCount).map { (ringStart + it) % ringTex.size }.minByOrNull { abs(ringTs[it] - s.ts) } ?: return null
+        val er = rightAxis(s.rot); val eu = upAxis(s.rot)
+        val d = mV(s.v, DoubleArray(3) { EF[it] + er[it] * x / s.f + eu[it] * y / s.f })
+        val yaw = kotlin.math.atan2(d[1], d[0]); val elev = kotlin.math.atan2(d[2], hypot(d[0], d[1])); val rad = mm / s.f
+        EGL14.eglMakeCurrent(dpy, pbuf, pbuf, ctxEgl)
+        val near = Look(Snap.M, Snap.M); val far = Look(Snap.M, Snap.M)
+        if (!shoot(p, slot, near, yaw, elev, rad * Snap.NEAR / Snap.M) || !read(near)) return null
+        if (!shoot(p, slot, far, yaw, elev, rad * Snap.FAR / Snap.M) || !read(far)) return null
+        val o = Snap.find(near, far, rad, near.minS / 0.6 * 8) ?: return null
+        val first = Look(Tracker.W, Tracker.H)
+        if (!shoot(p, slot, first, o.yaw, o.elev, Tracker.scale(o.w, o.h, near.minS)) || !read(first)) return null
+        return Chase(first, o, ringTs[slot])
+    }
+
+    /** Rysuje wycinek klatki [slot] wokół podanego kierunku (wypoziomowany, z korektą odczytu matrycy) do małej tekstury. */
+    private fun shoot(p: Port, slot: Int, l: Look, yaw: Double, elev: Double, s: Double): Boolean {
+        val d = frameData(p, ringTc[slot], ringE[slot], FrameMeta.find(ringTs[slot]))
+        val fd = Fd(d.tb, d.tMid, d.fN, d.f, 1.0, d.exp, d.skew, d.cz, d.e, d.phys)
+        val bs = bands(fd) ?: return false
+        val pg = progLook ?: return false
+        if (lookFbo == 0) {
+            val a = IntArray(1)
+            GLES20.glGenTextures(1, a, 0); lookTex = a[0]
+            GLES20.glActiveTexture(GLES20.GL_TEXTURE0); GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, lookTex); texParams(GLES20.GL_TEXTURE_2D)
+            GLES20.glTexImage2D(GLES20.GL_TEXTURE_2D, 0, GLES20.GL_RGBA, Tracker.W, Tracker.H, 0, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, null)
+            GLES20.glGenFramebuffers(1, a, 0); lookFbo = a[0]
+            GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, lookFbo)
+            GLES20.glFramebufferTexture2D(GLES20.GL_FRAMEBUFFER, GLES20.GL_COLOR_ATTACHMENT0, GLES20.GL_TEXTURE_2D, lookTex, 0)
+            GLES20.glGenBuffers(1, a, 0); lookPbo = a[0]
+            GLES20.glBindBuffer(GLES30.GL_PIXEL_PACK_BUFFER, lookPbo)
+            GLES20.glBufferData(GLES30.GL_PIXEL_PACK_BUFFER, Tracker.W * Tracker.H * 4, null, GLES30.GL_STREAM_READ)
+            GLES20.glBindBuffer(GLES30.GL_PIXEL_PACK_BUFFER, 0)
+        }
+        l.aim(fd.tMid / 1e9, yaw, elev, s); l.minS = 0.6 / fd.f
+        // punkt wycinka (0…1, od lewego dolnego rogu) → punkt obrazu z aparatu dla kamery patrzącej w środek wycinka
+        val br = mV(p.b, rightAxis(0)); val bu = mV(p.b, upAxis(0)); val a = l.w * s * fd.f; val b = l.h * s * fd.f
+        val m = FloatArray(16)
+        m[0] = (a * br[0] / p.imgW).toFloat(); m[1] = (-a * br[1] / p.imgH).toFloat()
+        m[4] = (b * bu[0] / p.imgW).toFloat(); m[5] = (-b * bu[1] / p.imgH).toFloat()
+        m[10] = 1f; m[15] = 1f
+        m[12] = 0.5f - (m[0] + m[4]) / 2; m[13] = 0.5f - (m[1] + m[5]) / 2
+        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, lookFbo)
+        GLES20.glViewport(0, 0, l.w, l.h)
+        drawWarp(p, ringSrc(p, slot), m, homs(p, bs, levelAt(yaw, elev, 0), fd), l.w, l.h, true, pg)
+        return true
+    }
+
+    /** Odczyt wycinka od razu (tylko przy dotknięciu – kilka milisekund). */
+    private fun read(l: Look): Boolean {
+        val b = ByteBuffer.allocateDirect(l.w * l.h * 4).order(ByteOrder.nativeOrder())
+        GLES20.glReadPixels(0, 0, l.w, l.h, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, b)
+        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
+        val a = ByteArray(l.w * l.h * 4); b.position(0); b.get(a); fill(l, a)
+        return true
+    }
+    /** Bajty z karty graficznej (wiersze od dołu) → jasność i kolor wycinka. */
+    private fun fill(l: Look, b: ByteArray) {
+        val y = l.px[0]; val u = l.px[1]; val v = l.px[2]
+        for (r in 0 until l.h) {
+            var i = (l.h - 1 - r) * l.w * 4; val o = r * l.w
+            for (x in 0 until l.w) { y[o + x] = (b[i].toInt() and 255).toFloat(); u[o + x] = (b[i + 1].toInt() and 255).toFloat(); v[o + x] = (b[i + 2].toInt() and 255).toFloat(); i += 4 }
+        }
+    }
+
+    /**
+     * Kolejne klatki z bufora: wycinek wokół miejsca, w którym zawodnik powinien być → odczyt bez wstrzymywania karty graficznej →
+     * obliczenia na osobnym wątku → następna klatka. Jednocześnie w obróbce jest jeden wycinek; zaległości z chwili dotknięcia nadrabia w ułamku sekundy.
+     */
+    private fun feed() {
+        val c = chase ?: return
+        if (released || c.busy) return
+        val p = ports.firstOrNull { it.video && !it.screen } ?: return
+        if (c.sync != 0L) {
+            if (GLES30.glClientWaitSync(c.sync, GLES30.GL_SYNC_FLUSH_COMMANDS_BIT, 0) == GLES30.GL_TIMEOUT_EXPIRED) { again(2); return }
+            GLES30.glDeleteSync(c.sync); c.sync = 0
+            GLES20.glBindBuffer(GLES30.GL_PIXEL_PACK_BUFFER, lookPbo)
+            val b = GLES30.glMapBufferRange(GLES30.GL_PIXEL_PACK_BUFFER, 0, c.bytes.size, GLES30.GL_MAP_READ_BIT) as? ByteBuffer
+            if (b != null) { b.position(0); b.get(c.bytes) }
+            GLES30.glUnmapBuffer(GLES30.GL_PIXEL_PACK_BUFFER); GLES20.glBindBuffer(GLES30.GL_PIXEL_PACK_BUFFER, 0)
+            if (b == null) return
+            c.busy = true
+            calc.post {
+                try { search(c) } catch (e: Exception) { Log.e(TAG, "search", e) }
+                handler.post { c.busy = false; if (chase === c) after(c) }
+            }
+            return
+        }
+        // najstarsza klatka, której jeszcze nie sprawdzaliśmy; przy 60 kl./s co druga, a przy większych zaległościach co druga–trzecia
+        val n = ringTex.size
+        val behind = (0 until ringCount).count { ringTs[(ringStart + it) % n] > c.fed }
+        val gap = if (c.held && behind > 6) 60_000_000L else 28_000_000L
+        val slot = (0 until ringCount).map { (ringStart + it) % n }.firstOrNull { ringTs[it] - c.fed >= gap } ?: return
+        if (unsure(FrameMeta.find(ringTs[slot]))) return            // zoom się zmienia, a dane tej klatki jeszcze nie dotarły
+        EGL14.eglMakeCurrent(dpy, pbuf, pbuf, ctxEgl)
+        val t = ringSmp[slot]?.t ?: return; val dt = (t - c.st[0]).coerceIn(0.0, 0.3)
+        if (!shoot(p, slot, c.look, c.st[1] + c.st[3] * dt, c.st[2] + c.st[4] * dt, c.st[5])) return
+        GLES20.glBindBuffer(GLES30.GL_PIXEL_PACK_BUFFER, lookPbo)
+        GLES30.glReadPixels(0, 0, Tracker.W, Tracker.H, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, 0)
+        GLES20.glBindBuffer(GLES30.GL_PIXEL_PACK_BUFFER, 0)
+        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
+        c.sync = GLES30.glFenceSync(GLES30.GL_SYNC_GPU_COMMANDS_COMPLETE, 0); GLES20.glFlush()
+        c.fed = ringTs[slot]
+        again(2)
+    }
+    private fun again(ms: Long) { handler.removeCallbacks(feeder); handler.postDelayed(feeder, ms) }
+
+    /** Jeden krok śledzenia (wątek obliczeń). */
+    private fun search(c: Chase) {
+        val tr = c.tracker ?: Tracker(c.first, c.f.yaw, c.f.elev, c.f.w, c.f.h, 0.0).also { c.tracker = it }
+        fill(c.look, c.bytes)
+        c.seen = tr.step(c.look); c.size = tr.size
+        aim.add(c.id, tr.t, tr.yaw, tr.elev, tr.vYaw, tr.vElev, c.seen)
+        if (StabLog.active) StabLog.line("h,${(tr.t * 1e9).toLong()},${"%.5f,%.5f,%.1f,%d,%.3f".format(Locale.US, tr.yaw, tr.elev, tr.psr, tr.lost, tr.size)}\n")
+    }
+
+    private fun after(c: Chase) {
+        val tr = c.tracker ?: return
+        c.st[0] = tr.t; c.st[1] = tr.yaw; c.st[2] = tr.elev; c.st[3] = tr.vYaw; c.st[4] = tr.vElev; c.st[5] = tr.s
+        if (aim.gone > (if (c.held) 3.0 else 0.4)) { letGo(if (c.held) CamRec.FOLLOW_LOST else CamRec.FOLLOW_NONE); return }
+        if (!c.held && c.seen && lastTc / 1e9 - tr.t < 0.12) { c.held = true; CamRec.followEvent(CamRec.FOLLOW_ON) }
+        feed()
     }
 
     // =========================================================================
@@ -1147,6 +1366,7 @@ void main() { gl_FragColor = texture2D(sTex, vT); }"""
                 EGL14.eglDestroyContext(dpy, ctxEgl)
                 EGL14.eglTerminate(dpy)
             }
+            if (calcThread.isInitialized()) calcThread.value.quitSafely()
             thread.quitSafely()
         }
     }

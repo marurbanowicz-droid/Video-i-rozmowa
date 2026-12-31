@@ -60,6 +60,7 @@ class SessionService : LifecycleService() {
     private var coach = false
     private var camera = false
     private val ui = Engine.Ui { updateNotification() }
+    private val budgetR = object : Runnable { override fun run() { Budget.tick(this@SessionService); mainHandler.postDelayed(this, 15_000) } }
 
     override fun onCreate() {
         super.onCreate()
@@ -91,7 +92,7 @@ class SessionService : LifecycleService() {
         } else startForeground(ID, n)
         acquireLocks()
         Controls.start(this)
-        if (coach && camera) CamRec.bind(this, this)
+        if (coach && camera) { CamRec.bind(this, this); mainHandler.removeCallbacks(budgetR); mainHandler.postDelayed(budgetR, 1500) }
         return START_NOT_STICKY
     }
 
@@ -142,6 +143,7 @@ class SessionService : LifecycleService() {
 
     override fun onDestroy() {
         Engine.removeUi(ui)
+        mainHandler.removeCallbacks(budgetR)
         Controls.stop()
         running = false
         if (coach) CamRec.unbind()

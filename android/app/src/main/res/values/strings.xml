@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- skrót po przytrzymaniu ikony aplikacji (Android wymaga tu zasobów) -->
+    <string name="sc_share">Udostępnij dzisiejsze</string>
+    <string name="sc_share_long">Udostępnij dzisiejsze nagrania</string>
+    <string name="sc_share_off">Skrót niedostępny</string>
+</resources>

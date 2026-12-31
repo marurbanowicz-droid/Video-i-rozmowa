@@ -121,6 +121,9 @@ class SettingsFragment : PreferenceFragmentCompat(), SharedPreferences.OnSharedP
             summaryProvider = Preference.SummaryProvider<EditTextPreference> { p -> (if (p.text.isNullOrBlank()) "Kod HEX, np. #D46E7A." else p.text!!) + " Działa po wybraniu „Własny kolor” powyżej." }
         }
         ui0.sw("haptics", "Wibracje przycisków", "Krótka wibracja przy przełączaniu: włączenie i wyłączenie czuć inaczej.", true)
+        if (!coach) ui0.list("ath_lock", "Blokada ekranu", arrayOf("Po 5 s", "Po 10 s", "Po 30 s", "Po 1 minucie", "Wyłączona"), arrayOf("5", "10", "30", "60", "0"), "10").apply {
+            summaryProvider = Preference.SummaryProvider<ListPreference> { p -> "${p.entry ?: "Po 10 s"}. Ekran gaśnie i nie reaguje na przypadkowe dotknięcia. Aby go odblokować, dotknij i zakręć kołem. W trybie push-to-talk nie działa." }
+        }
 
         val talk = cat("Rozmowa i przyciski", "talk")
         talk.list("talk_mode", "Tryb rozmowy", arrayOf("Rozmowa ciągła", "Push-to-talk (naciśnij, aby mówić)"), arrayOf("open", "ptt"), "open")
@@ -203,7 +206,7 @@ class SettingsFragment : PreferenceFragmentCompat(), SharedPreferences.OnSharedP
             for ((id, t, sum) in SECTIONS) {
                 if (cats.none { it.second == id }) continue
                 top.addPreference(Preference(ctx).apply {
-                    title = t; summary = sum; isIconSpaceReserved = false
+                    title = t; summary = if (id == "look" && !coach) "$sum, blokada ekranu" else sum; isIconSpaceReserved = false
                     setOnPreferenceClickListener {
                         parentFragmentManager.beginTransaction()
                             .replace(android.R.id.content, SettingsFragment().apply { arguments = Bundle().apply { putString("sec", id) } })

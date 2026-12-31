@@ -104,6 +104,8 @@ object Prefs {
     val nSound get() = sp.getBoolean("n_sound", true)
     val nText get() = sp.getBoolean("n_text", true)
     val nVoice get() = sp.getBoolean("n_voice", false)
+    /** Zawodnik: po ilu sekundach bez dotykania ekran gaśnie i się blokuje (0 – nigdy). */
+    val athLock: Int get() = (sp.getString("ath_lock", "10") ?: "10").toIntOrNull()?.coerceIn(0, 600) ?: 10
     var speaker: Boolean
         get() = sp.getBoolean("speaker", false)
         set(v) = sp.edit().putBoolean("speaker", v).apply()

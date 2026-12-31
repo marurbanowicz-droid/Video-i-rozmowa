@@ -72,6 +72,8 @@ object CamRec {
      */
     val filming: Boolean get() = recording != null && (stopAt == 0L || android.os.SystemClock.elapsedRealtime() - stopAt < 250)
     @Volatile var recStartedAt = 0L; private set
+    /** Plik roboczy trwającego nagrania (do pomiaru, ile miejsca zajmuje minuta). */
+    @Volatile var recFile: File? = null; private set
     private val saving = AtomicInteger(0)
     /** Trwa zapisywanie wcześniejszych nagrań w Galerii (w tle – nie blokuje kolejnego nagrania). */
     val muxing: Boolean get() = saving.get() > 0
@@ -79,6 +81,23 @@ object CamRec {
     var stabSupported = false; private set
     var stabActive = false; private set
     var onChange: (() -> Unit)? = null
+
+    // ---------------- trzymanie zawodnika w kadrze (patrz Follow.kt) ----------------
+    const val FOLLOW_OFF = 0; const val FOLLOW_ON = 1; const val FOLLOW_NONE = 2; const val FOLLOW_LOST = 3
+    /**
+     * Zawodnik na ekranie: miejsce od środka kadru (w prawo i w górę) i rozmiar, w jednostkach dłuższego boku kadru; [seen] – teraz widoczny,
+     * [side] – ile zapasu kadru potrzeba, żeby był na środku (±1 – cały zapas; plus – telefon patrzy za bardzo w prawo).
+     */
+    class Mark(val x: Float, val y: Float, val w: Float, val h: Float, val seen: Boolean, val side: Float)
+    @Volatile var mark: Mark? = null
+    /** Zmiana stanu śledzenia (FOLLOW_…), na głównym wątku. */
+    var onFollow: ((Int) -> Unit)? = null
+    fun followEvent(e: Int) = onMain { onFollow?.invoke(e) }
+    /** Działa w czasie nagrania w trybach, w których kadr stabilizuje aplikacja (SUPER, SUPER+H, HORYZONT). */
+    val canFollow: Boolean get() = filming && superOn && engine?.canFollow() == true
+    fun point(x: Double, y: Double, mm: Double, at: Long) { engine?.point(x, y, mm, at) }
+    fun follow() { engine?.follow() }
+    fun unfollow() { engine?.unfollow() }
 
     private var pendingRebind = false
 
@@ -662,7 +681,7 @@ object CamRec {
         try { File(dir, "$base.info").writeText(listOf(modeSuffix(Prefs.stabMode), key, GpsClock.utcMs(ns0), ns0, GpsClock.gps, stabLabel()).joinToString(";")) } catch (_: Exception) {}
         if (Prefs.stabLog && superOn && Prefs.stabMode.startsWith("super")) StabLog.start(File(dir, "$base.gyro.csv"), logHeader + "video_started_ms=$started")
         val sink: (ByteArray, Int, Int) -> Unit = { data, sr, ch -> pw.write(data, sr, ch) }
-        inUse.add(base)
+        inUse.add(base); recFile = vFile
         lenses?.start(FrameMeta.last?.phys)
         Motion.setFast(true)
         FrameLog.start(File(dir, "$base.pts"))
@@ -686,7 +705,7 @@ object CamRec {
                                 if (lmUse) LastMinute.pressedUtc else 0L, if (lmUse) lmS else 0L,
                                 if (lmUse) LastMinute.syncs.toList() else emptyList(), stabLabel())
                             StabLog.stop()
-                            recording = null
+                            recording = null; recFile = null
                             Motion.setFast(false)
                             if (superOn) { easing = true; stepCz() }
                             // aparat nie podał ani jednej klatki do filmu: następna próba ze zwykłym rozmiarem obrazu
@@ -730,7 +749,7 @@ object CamRec {
         curPw?.muteFrom = android.os.SystemClock.elapsedRealtime() + 50
         curPw = null
         Notifier.recCue(false)
-        val end = Runnable { stopAt = android.os.SystemClock.elapsedRealtime(); try { r.stop() } catch (_: Exception) {} }
+        val end = Runnable { unfollow(); stopAt = android.os.SystemClock.elapsedRealtime(); try { r.stop() } catch (_: Exception) {} }
         val d = videoDelayMs
         if (d > 0) mainHandler.postDelayed(end, d + 150L) else end.run()
     }
