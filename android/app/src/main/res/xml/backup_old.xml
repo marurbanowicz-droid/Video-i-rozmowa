@@ -4,5 +4,6 @@
     <exclude domain="external" path="parakeet/" />
     <exclude domain="file" path="rec/" />
     <exclude domain="file" path="orig/" />
+    <exclude domain="file" path="voices/" />
     <exclude domain="file" path="model/" />
 </full-backup-content>

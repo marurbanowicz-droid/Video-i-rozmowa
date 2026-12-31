@@ -28,7 +28,7 @@ class SettingsFragment : PreferenceFragmentCompat(), SharedPreferences.OnSharedP
             Triple("extra", "Trzymanie zawodnika i ostrzeżenia", "Kadr za zawodnikiem, zapas nagrań, przegrzanie, mikrofon, udostępnianie"),
             Triple("look", "Wygląd i dotyk", "Przyciski na dole ekranu, kolor akcentu, wibracje"),
             Triple("talk", "Rozmowa i przyciski", "Tryb rozmowy, przyciski głośności i słuchawek"),
-            Triple("snd", "Dźwięk i notatki", "Wiatr w filmie, mikrofon, głośność, redukcja szumów, notatki głosowe"),
+            Triple("snd", "Dźwięk i notatki", "Wiatr i głos zawodników w filmie, mikrofon, głośność, redukcja szumów, notatki głosowe"),
             Triple("net", "Połączenie i powiadomienia", "Jakość rozmowy, zużycie danych, sygnały, czuwanie w tle"),
             Triple("app", "Aplikacja", "Aktualizacja, bateria, zamykanie"),
             Triple("dev", "Narzędzia i diagnostyka", "Dla rozwoju aplikacji: kalibracja stabilizacji, zużycie procesora"))
@@ -41,6 +41,7 @@ class SettingsFragment : PreferenceFragmentCompat(), SharedPreferences.OnSharedP
     private var queuePref: Preference? = null
     private var windPref: Preference? = null
     private var dockPref: Preference? = null
+    private var whoPref: Preference? = null
     private val pickTree = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocumentTree()) { u ->
         if (u != null) { NoteStore.setTree(requireContext(), u); refreshNotes() }
     }
@@ -175,7 +176,17 @@ class SettingsFragment : PreferenceFragmentCompat(), SharedPreferences.OnSharedP
             fs.action("Dźwięk nagrań", "Posłuchaj filmów z ostatnich 2 dni z wyciszaniem i bez, i zapisz wybraną wersję jako nowy film.") { startActivity(android.content.Intent(requireContext(), SoundActivity::class.java)) }
             windPref = fs.action("Plik do wyciszania", "—") { if (!FilmSound.ready) FilmSound.fetch() }
         }
+        if (coach) {
+            val vo = cat("Głos zawodników w filmie", "snd")
+            vo.sw("voice_on", "Dodawaj głos zawodników", "Telefon zawodnika nagrywa jego głos i dosyła go do filmu, także po powrocie zasięgu. Działa z aplikacją na Androida.", true)
+            whoPref = vo.action("Czyj głos", "—") { whoDialog() }
+            vo.list("voice_where", "Gdzie go zapisać", arrayOf("W dźwięku filmu", "Osobny plik (Dokumenty/TrenerNaWodzie/Głosy)", "W filmie i w osobnym pliku"), arrayOf("mix", "file", "both"), "mix")
+            vo.list("voice_gain", "Głośność zawodników", arrayOf("Ciszej ode mnie", "Równo ze mną", "Głośniej ode mnie"), arrayOf("0.6", "1", "1.7"), "1")
+            for (k in listOf("voice_where", "voice_gain")) vo.findPreference<Preference>(k)?.dependency = "voice_on"
+            whoPref?.dependency = "voice_on"
+        }
         val snd = cat("Dźwięk", "snd")
+        if (!coach) snd.sw("voice_ok", "Pozwól nagrywać mój głos w filmach trenera", "Nagrywa się tylko wtedy, gdy masz włączony mikrofon.", true)
         snd.list("mic_gain", "Wzmocnienie mikrofonu (Mic Gain)", arrayOf("0,5×", "0,75×", "1× (bez zmian)", "1,5×", "2×", "3×", "4× (może przesterowywać)"),
             arrayOf("0.5", "0.75", "1", "1.5", "2", "3", "4"), "1")
         snd.list("gain", "Głośność odbieranego głosu (wzmocnienie)", arrayOf("1× (bez wzmocnienia)", "2×", "3× (zalecane)", "4×", "6×", "8× (może przesterowywać)"), arrayOf("1", "2", "3", "4", "6", "8"), "3")
@@ -299,9 +310,23 @@ class SettingsFragment : PreferenceFragmentCompat(), SharedPreferences.OnSharedP
         treePref?.summary = NoteStore.treeLabel().ifEmpty { "Nie wybrano. Wskaż w magazynie Obsidiana folder na notatki z wody (np. „Notatki z wody”)." }
         modelPref?.summary = Parakeet.status()
         windPref?.summary = FilmSound.status()
+        whoPref?.summary = people().let { p -> val off = p.filter { it.first in Prefs.voiceOff }; if (off.isEmpty()) "Wszyscy" else if (off.size == p.size && p.isNotEmpty()) "Nikt z listy" else "Wszyscy oprócz: " + off.joinToString(", ") { it.second } }
         dockPref?.summary = Prefs.dock.joinToString(", ") { DockItem.of(it).label }
         val q = NoteStore.list
         queuePref?.summary = if (q.isEmpty()) "Pusta – wszystkie notatki są zapisane." else "Czeka: ${q.size}. Dotknij, aby zobaczyć powód."
+    }
+
+    /** Zawodnicy z aplikacją: połączeni teraz i ci, którzy byli już w tym pokoju. */
+    private fun people(): List<Pair<String, String>> = (Engine.athletesView.filter { it.app && !it.coach }.map { it.cid to it.name } +
+        Prefs.history(Prefs.currentRoom().code).filter { it.app && !it.name.startsWith("Trener ") }.map { it.cid to it.name }).distinctBy { it.first }
+    private fun whoDialog() {
+        val a = activity ?: return; val p = people()
+        if (p.isEmpty()) { Notifier.toast("W tym pokoju nie było jeszcze zawodnika z aplikacją. Każdy nowy będzie nagrywany."); return }
+        val on = BooleanArray(p.size) { p[it].first !in Prefs.voiceOff }
+        com.google.android.material.dialog.MaterialAlertDialogBuilder(a).setTitle("Czyj głos dodać do filmu")
+            .setMultiChoiceItems(p.map { it.second }.toTypedArray(), on) { _, i, c -> on[i] = c }
+            .setPositiveButton("Zapisz") { _, _ -> Prefs.voiceOff = Prefs.voiceOff - p.map { it.first }.toSet() + p.filterIndexed { i, _ -> !on[i] }.map { it.first }; refreshNotes() }
+            .setNegativeButton("Anuluj", null).show()
     }
 
     private fun modelClick() {
@@ -362,7 +387,7 @@ class SettingsFragment : PreferenceFragmentCompat(), SharedPreferences.OnSharedP
         when (key) {
             "vol_up", "vol_down" -> { Controls.applyVolumeMode(); Engine.reportSettings() }
             "headset_action" -> Engine.reportSettings()
-            "note_what", "note_dest", "obsidian_tree", "parakeet_dl", "film_signals", "dock", "noise_all" -> {}
+            "note_what", "note_dest", "obsidian_tree", "parakeet_dl", "film_signals", "dock", "noise_all", "voice_on", "voice_off", "voice_where", "voice_gain", "voice_ok" -> {}
             "film_wind" -> if (Prefs.filmWind != Wind.NONE) FilmSound.fetch()
             "openai_key" -> NoteStore.kick()
             "accent", "accent_own" -> {

@@ -291,7 +291,7 @@ class AthleteActivity : AppCompatActivity(), Engine.Ui {
     private fun refresh() {
         if (!::dataTxt.isInitialized) return
         title.text = Engine.athRoomName.ifEmpty { "Pokój" }
-        status.text = (if (Engine.athLink) "Połączono z trenerem" else Engine.athStatus) + " · kod ${Engine.athCode}"
+        status.text = (if (Engine.athLink) "Połączono z trenerem" else Engine.athStatus) + " · kod ${Engine.athCode}" + if (FilmVoice.recordingMe) "\nTrener nagrywa film z Twoim głosem" else ""
         status.setTextColor(if (!Engine.athLink && Engine.athStatus.contains("Utracono")) ACCENT else MUT)
 
         // osoby: 2 kolumny

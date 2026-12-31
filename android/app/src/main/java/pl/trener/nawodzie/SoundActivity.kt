@@ -56,7 +56,8 @@ class SoundActivity : AppCompatActivity() {
             list.addView(LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL; background = roundBg(col(R.color.card2), dp(18).toFloat()); setPadding(dp(16), dp(14), dp(16), dp(14))
                 addView(text(SimpleDateFormat("dd.MM, HH:mm:ss", Locale.US).format(Date(i.taken)) + "  ·  " + mmss(i.secs), 17f, bold = true), lp())
-                addView(text((if (sv.isEmpty()) "Filmu nie ma już w Galerii" else "W Galerii: " + sv.keys.joinToString(", ") { it.label.lowercase() }) + "  ·  kopia zniknie za ${left(i.left)}", 13.5f, col(R.color.mut)), lp(top = dp(3)))
+                addView(text((if (sv.isEmpty()) "Filmu nie ma już w Galerii" else "W Galerii: " + sv.keys.joinToString(", ") { it.label.lowercase() }) + "  ·  kopia zniknie za ${left(i.left)}" +
+                    (if (i.voices.isNotEmpty()) "\nZ głosem: " + i.voices.joinToString(", ") else "") + (FilmVoice.waiting(i.taken).let { if (it.isEmpty()) "" else "\nCzeka na głos: " + it.joinToString(", ") }), 13.5f, col(R.color.mut)), lp(top = dp(3)))
                 if (i.taken == open) addView(panel(i, sv), lp(top = dp(12)))
                 else { isClickable = true; contentDescription = "Film z ${SimpleDateFormat("dd.MM HH:mm", Locale.US).format(Date(i.taken))}, otwórz odsłuch"; setOnClickListener { Haptic.tick(); show(i) } }
             }, lp(top = dp(12)))
