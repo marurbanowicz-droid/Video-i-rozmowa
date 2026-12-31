@@ -47,7 +47,7 @@ import kotlin.math.abs
 
 /**
  * Ekran trenera (makieta J7): obraz bez ucinania boków nagrania, na nim taśma zoomu i rząd przycisków przy krawędzi:
- * notatka, wyciszenie, spust, ponton, stabilizacja. Przeciągnięcie palcem zmienia tryb spustu (jedno przeciągnięcie – jeden tryb),
+ * spust i po dwa przyciski wybrane w ustawieniach ([DockItem]). Przeciągnięcie palcem zmienia tryb spustu (jedno przeciągnięcie – jeden tryb),
  * lista trybów wysuwa się tylko na ten czas. Osoby i głośność są zwinięte do pigułek.
  * Poziomo cały rząd jest obrócony – leży po tej stronie, gdzie w pionie był dół ekranu; ikony i podpisy stoją prosto.
  */
@@ -67,6 +67,8 @@ class CoachActivity : AppCompatActivity(), Engine.Ui {
     private lateinit var micBtn: TileButton
     private lateinit var pontonBtn: TileButton
     private lateinit var stabBtn: TileButton
+    private lateinit var noiseBtn: TileButton
+    private lateinit var sourceBtn: TileButton
     private lateinit var brand: LinearLayout
     private lateinit var brandName: TextView
     private lateinit var brandSub: TextView
@@ -89,6 +91,7 @@ class CoachActivity : AppCompatActivity(), Engine.Ui {
     private var listSig = ""
     private var builtAspect = ""
     private var builtAccent = 0
+    private var builtDock = emptyList<String>()
     private var mode = 0
     private var placedW = 0
     private var placedH = 0
@@ -170,6 +173,7 @@ class CoachActivity : AppCompatActivity(), Engine.Ui {
         })
         CamRec.onChange = camCb; CamRec.onFollow = followCb
         askBatteryOnce()
+        if (Prefs.filmWind != Wind.NONE) FilmSound.fetch()
     }
 
     override fun onDestroy() {
@@ -180,7 +184,7 @@ class CoachActivity : AppCompatActivity(), Engine.Ui {
 
     override fun onStart() {
         super.onStart()
-        if (builtAspect != Prefs.aspect || builtAccent != ACCENT || orient != orientNow()) { orient = orientNow(); buildUi(); rangeKey = "" }
+        if (builtAspect != Prefs.aspect || builtAccent != ACCENT || builtDock != Prefs.dock || orient != orientNow()) { orient = orientNow(); buildUi(); rangeKey = "" }
         Engine.addUi(this)
         CamRec.setSurface(preview.surfaceProvider)
         CamRec.setRotation(rot())
@@ -251,7 +255,7 @@ class CoachActivity : AppCompatActivity(), Engine.Ui {
 
     @SuppressLint("ClickableViewAccessibility")
     private fun buildUi() {
-        listSig = ""; builtAspect = Prefs.aspect; builtAccent = ACCENT; placedW = 0; placedH = 0
+        listSig = ""; builtAspect = Prefs.aspect; builtDock = Prefs.dock; builtAccent = ACCENT; placedW = 0; placedH = 0
         peopleOpen = false; volOpen = false; lmState = -1; lmLen = 0
         mainHandler.removeCallbacks(stripHide); stripOn = false; stabMenu = null; bannerOn = false
         root = FrameLayout(this).apply { setBackgroundColor(Color.BLACK); clipChildren = false }
@@ -333,13 +337,19 @@ class CoachActivity : AppCompatActivity(), Engine.Ui {
             setOnClickListener { openStabMenu() }
             setOnLongClickListener { imageDialog(); true }
         }
+        noiseBtn = TileButton(this, R.drawable.ic_noise, "Szum").apply { setOnClickListener { openNoiseMenu() } }
+        sourceBtn = TileButton(this, R.drawable.ic_headset, "Słuchawki").apply { setOnClickListener { toggleSource() } }
+        val tiles = mapOf("note" to noteBtn, "mic" to micBtn, "ponton" to pontonBtn, "stab" to stabBtn, "noise" to noiseBtn, "source" to sourceBtn,
+            "gallery" to TileButton(this, R.drawable.ic_gallery, "Galeria").apply { contentDescription = "Galeria – ostatnie nagranie"; setOnClickListener { Haptic.tick(); openGallery() } },
+            "settings" to TileButton(this, R.drawable.ic_settings, "Ustawienia").apply { contentDescription = "Ustawienia"; setOnClickListener { Haptic.tick(); openSettings() } })
+        val four = builtDock.map { tiles.getValue(it) }
         shutter = ShutterPill(this).apply {
             setOnClickListener { shutterClick() }
             setOnLongClickListener { if (mode == 0) { Haptic.heavy(); imageDialog(); true } else false }
         }
         dock = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER; clipChildren = false; clipToPadding = false; setPadding(dp(6), 0, dp(6), 0)
-            for (v in listOf(noteBtn, micBtn, shutter, pontonBtn, stabBtn)) {
+            for (v in four.take(2) + shutter + four.drop(2)) {
                 if (v is TileButton) v.turn = turn
                 addView(v, if (v === shutter) LinearLayout.LayoutParams(dp(104), -1) else LinearLayout.LayoutParams(0, -1, 1f))
             }
@@ -637,14 +647,68 @@ class CoachActivity : AppCompatActivity(), Engine.Ui {
     private fun shutterClick() {
         when (mode) {
             0 -> { Haptic.heavy(); toggleRec() }
-            1 -> {
-                Prefs.speaker = !Prefs.speaker; AudioRouter.apply(); Haptic.on(); refresh()
-                Notifier.toast(if (Prefs.speaker) "Dźwięk z głośnika" else "Dźwięk w słuchawkach (jeśli podłączone)")
-            }
+            1 -> toggleSource()
             2 -> toggleNoise()
             3 -> { Haptic.tick(); openGallery() }
             else -> { Haptic.tick(); openSettings() }
         }
+    }
+
+    private fun toggleSource() {
+        Prefs.speaker = !Prefs.speaker; AudioRouter.apply(); Haptic.on(); refresh()
+        Notifier.toast(if (Prefs.speaker) "Dźwięk z głośnika" else "Dźwięk w słuchawkach (jeśli podłączone)")
+    }
+
+    // ---------------- menu wyciszania ----------------
+    /** Siła wyciszania wiatru w filmie i wyciszanie szumu u zawodników. Działa też w trakcie nagrania, bo film jest obrabiany po zatrzymaniu. */
+    private fun openNoiseMenu() {
+        if (stabMenu != null) { closeStabMenu(); return }
+        showPeople(false); showVol(false); Haptic.on()
+        val box = menuBox()
+        fun head(t: String) = box.addView(label(t, 11.5f, Fonts.bold, MUT).apply { gravity = Gravity.START or Gravity.CENTER_VERTICAL; setPadding(dp(14), 0, dp(12), 0) }, LinearLayout.LayoutParams(-1, dp(30)))
+        head("Wiatr w filmie")
+        val rows = Wind.values().map { w ->
+            menuRow(w.label, w.about, w == Prefs.filmWind).apply { tag = w; contentDescription = "Wiatr w filmie: ${w.label}. ${w.about}" + if (w == Prefs.filmWind) " (wybrane)" else "" }
+        }
+        for (r in rows) {
+            r.setOnClickListener {
+                val w = r.tag as Wind
+                if (w != Prefs.filmWind) { Prefs.filmWind = w; if (w == Wind.NONE) Haptic.off() else { Haptic.on(); FilmSound.fetch() }; refresh(); noiseBtn.nudge() } else Haptic.tick()
+                for (x in rows) paintRow(x, x === r)
+                val shown = stabMenu; mainHandler.postDelayed({ if (stabMenu === shown) closeStabMenu() }, 200)
+            }
+            box.addView(r, LinearLayout.LayoutParams(-1, dp(54)))
+        }
+        head("Szum w rozmowie")
+        fun info(): String {
+            val on = Engine.athletesView.filter { it.status == "online" && it.app && !it.coach }
+            return if (on.isEmpty()) "Teraz nikt nie jest połączony" else "Włączone u ${on.count { (it.cfg["ath_noise"] ?: "true") == "true" }} z ${on.size} połączonych"
+        }
+        val sw = androidx.appcompat.widget.SwitchCompat(this).apply { isChecked = Prefs.athletesNoise ?: true; isClickable = false; isFocusable = false; importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO }
+        val sub = label(info(), 11.5f, Fonts.semi, MUT).apply { gravity = Gravity.START }
+        box.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; isClickable = true; setPadding(dp(14), 0, dp(10), 0)
+            addView(LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; addView(label("Wycisz u zawodników", 15f).apply { gravity = Gravity.START }, LinearLayout.LayoutParams(-2, -2)); addView(sub, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(4) }) }, LinearLayout.LayoutParams(0, -2, 1f))
+            addView(sw, LinearLayout.LayoutParams(-2, -2))
+            fun say() { contentDescription = "Wyciszanie szumu u zawodników: " + if (sw.isChecked) "włączone" else "wyłączone" }
+            say()
+            setOnClickListener { val on = !sw.isChecked; sw.isChecked = on; if (on) Haptic.on() else Haptic.off(); Engine.setAthletesNoise(on); say(); mainHandler.postDelayed({ sub.text = info() }, 400) }
+        }, LinearLayout.LayoutParams(-1, dp(58)))
+        popMenu(box, noiseBtn, "Zamknij menu wyciszania", dp(264))
+    }
+
+    private fun menuBox() = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL; isClickable = true; background = roundBg(0xF20C171E.toInt(), dp(24).toFloat()); setPadding(dp(6), dp(6), dp(6), dp(6))
+    }
+    private fun menuRow(name: String, about: String, sel: Boolean) = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_VERTICAL; isClickable = true; setPadding(dp(14), 0, dp(12), 0)
+        background = roundBg(if (sel) ACCENT else 0x000C171E, dp(18).toFloat()); setTag(R.id.bg_color, if (sel) ACCENT else 0x000C171E)
+        addView(label(name, 15f, color = if (sel) INK else TXT).apply { gravity = Gravity.START }, LinearLayout.LayoutParams(-2, -2))
+        addView(label(about, 11.5f, Fonts.semi, if (sel) INK else MUT).apply { gravity = Gravity.START }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(4) })
+    }
+    private fun paintRow(row: ViewGroup, sel: Boolean) {
+        row.animBg(if (sel) ACCENT else 0x000C171E, 160)
+        (row.getChildAt(0) as? TextView)?.setTextColor(if (sel) INK else TXT); (row.getChildAt(1) as? TextView)?.setTextColor(if (sel) INK else MUT)
     }
 
     // ---------------- menu stabilizacji ----------------
@@ -669,29 +733,27 @@ class CoachActivity : AppCompatActivity(), Engine.Ui {
         if (stabMenu != null) { closeStabMenu(); return }
         if (CamRec.recording != null) { Haptic.off(); Notifier.toast("Stabilizację zmienisz po zatrzymaniu nagrywania"); return }
         showPeople(false); showVol(false); Haptic.on()
-        val box = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; isClickable = true; background = roundBg(0xF20C171E.toInt(), dp(24).toFloat()); setPadding(dp(6), dp(6), dp(6), dp(6))
-        }
+        val box = menuBox()
         for ((k, name, about) in stabOptions()) {
             val sel = k == Prefs.stabChoice
-            box.addView(LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_VERTICAL; isClickable = true; setPadding(dp(14), 0, dp(12), 0); tag = k
-                background = roundBg(if (sel) ACCENT else 0x000C171E, dp(18).toFloat()); setTag(R.id.bg_color, if (sel) ACCENT else 0x000C171E)
-                contentDescription = "Stabilizacja: $name. $about" + if (sel) " (wybrana)" else ""
-                addView(label(name, 15f, color = if (sel) INK else TXT).apply { gravity = Gravity.START }, LinearLayout.LayoutParams(-2, -2))
-                addView(label(about, 11.5f, Fonts.semi, if (sel) INK else MUT).apply { gravity = Gravity.START }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(4) })
+            box.addView(menuRow(name, about, sel).apply {
+                tag = k; contentDescription = "Stabilizacja: $name. $about" + if (sel) " (wybrana)" else ""
                 setOnClickListener { pickStab(k) }
             }, LinearLayout.LayoutParams(-1, dp(54)))
         }
-        val w = dp(248)
+        popMenu(box, stabBtn, "Zamknij listę trybów stabilizacji", dp(248))
+    }
+
+    /** Wysuwa [box] z przycisku [from]; dotknięcie obok go zamyka. */
+    private fun popMenu(box: View, from: View, close: String, w: Int) {
         box.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
-        val h = box.measuredHeight; val (bx, by) = centerOf(stabBtn); val gap = dp(33 + 9)
+        val h = box.measuredHeight; val (bx, by) = centerOf(from); val gap = dp(33 + 9)
         val x: Int; val y: Int
-        if (orient == 0) { x = (bx + dp(33) - w).toInt().coerceIn(dp(8), maxOf(dp(8), placedW - w - dp(8))); y = (by - gap - h).toInt().coerceAtLeast(dp(8)) }
+        if (orient == 0) { x = (if (bx > placedW / 2f) bx + dp(33) - w else bx - dp(33)).toInt().coerceIn(dp(8), maxOf(dp(8), placedW - w - dp(8))); y = (by - gap - h).toInt().coerceAtLeast(dp(8)) }
         else { x = if (orient == 1) (bx - gap - w).toInt() else (bx + gap).toInt(); y = (by - dp(33)).toInt().coerceIn(dp(8), maxOf(dp(8), placedH - h - dp(8))) }
         val holder = FrameLayout(this).apply {
             clipChildren = false; isClickable = true; setOnClickListener { Haptic.tick(); closeStabMenu() }
-            contentDescription = "Zamknij listę trybów stabilizacji"
+            contentDescription = close
             addView(box, FrameLayout.LayoutParams(w, h).apply { leftMargin = x; topMargin = y })
         }
         root.addView(holder, FrameLayout.LayoutParams(-1, -1))
@@ -709,9 +771,8 @@ class CoachActivity : AppCompatActivity(), Engine.Ui {
         val old = Prefs.stabChoice
         val box = (stabMenu as? ViewGroup)?.getChildAt(0) as? ViewGroup
         for (i in 0 until (box?.childCount ?: 0)) {
-            val row = box?.getChildAt(i) as? ViewGroup ?: continue; val sel = row.tag == k
-            row.animBg(if (sel) ACCENT else 0x000C171E, 160)
-            (row.getChildAt(0) as? TextView)?.setTextColor(if (sel) INK else TXT); (row.getChildAt(1) as? TextView)?.setTextColor(if (sel) INK else MUT)
+            val row = box?.getChildAt(i) as? ViewGroup ?: continue
+            paintRow(row, row.tag == k)
         }
         if (k != old) {
             Prefs.stabChoice = k
@@ -967,6 +1028,8 @@ class CoachActivity : AppCompatActivity(), Engine.Ui {
         }
         shutter.recording = r
         savePill.visibility = if (!r && CamRec.muxing) View.VISIBLE else View.GONE
+        val p = FilmSound.progress; val st = if (p >= 0) "Wyciszam wiatr… $p%" else "Zapis filmu…"
+        if (savePill.text.toString() != st) savePill.text = st
         val note = VoiceNote.recording
         noteBtn.active = note
         noteBtn.label = if (note) { val t = (System.currentTimeMillis() - VoiceNote.startedAt) / 1000; String.format(Locale.US, "%d:%02d", t / 60, t % 60) } else "Notatka"
@@ -1016,6 +1079,11 @@ class CoachActivity : AppCompatActivity(), Engine.Ui {
         stabBtn.active = stab != "off"; stabBtn.label = stabName(stab)
         stabBtn.contentDescription = "Stabilizacja obrazu: ${if (stab == "off") "wyłączona" else stabName(stab)}, wybierz tryb (przytrzymaj: szczegóły obrazu)"
         stabBtn.dim = CamRec.recording != null
+        val wind = Prefs.filmWind
+        noiseBtn.active = wind != Wind.NONE; noiseBtn.label = if (wind == Wind.NONE) "Szum" else wind.label
+        noiseBtn.contentDescription = "Wyciszanie: wiatr w filmie ${wind.label.lowercase()}, otwórz menu"
+        sourceBtn.icon = if (Prefs.speaker) R.drawable.ic_volume_up else R.drawable.ic_headset; sourceBtn.label = if (Prefs.speaker) "Głośnik" else "Słuchawki"
+        sourceBtn.contentDescription = "Źródło dźwięku: ${sourceBtn.label}, przełącz"
         applyMode()
         val on = all.count { it.status == "online" }
         val pt = if (orient == 0) " $on/${all.size}" else "$on/${all.size}"

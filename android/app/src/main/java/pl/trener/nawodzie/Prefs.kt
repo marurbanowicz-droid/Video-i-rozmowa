@@ -88,6 +88,18 @@ object Prefs {
     /** Notatki głosowe: opcjonalny klucz OpenAI (używany, dopóki model w telefonie nie jest pobrany). */
     /** Nagranie z surowego mikrofonu (bez redukcji szumów i AGC systemu) – przy starcie sesji. */
     val recRaw get() = sp.getBoolean("rec_raw", false)
+    /** Wyciszanie wiatru w dźwięku filmu (po zatrzymaniu nagrania). */
+    var filmWind: Wind
+        get() = Wind.of(sp.getString("film_wind", "strong"))
+        set(v) = sp.edit().putString("film_wind", v.key).apply()
+    /** Gwizdek, trąbka i pikanie zegarka zostają w filmie mimo wyciszania. */
+    val filmSignals get() = sp.getBoolean("film_signals", true)
+    /** Wyciszanie szumów u zawodników z menu trenera (null – trener jeszcze go nie ustawiał, każdy ma swoje). */
+    val athletesNoise: Boolean? get() = if (sp.contains("noise_all")) sp.getBoolean("noise_all", true) else null
+    /** Cztery przyciski na dole ekranu trenera, od lewej. */
+    var dock: List<String>
+        get() = (sp.getString("dock", "") ?: "").split(",").filter { it in DockItem.KEYS }.distinct().takeIf { it.size == 4 } ?: DockItem.DEFAULT
+        set(v) = sp.edit().putString("dock", v.joinToString(",")).apply()
     /** Domyślny zapis notatki: co (text | audio | both) i gdzie (obsidian | phone | all). */
     val noteWhat: String get() = (sp.getString("note_what", NoteStore.TEXT) ?: NoteStore.TEXT)
     val noteDest: String get() = (sp.getString("note_dest", NoteStore.OBSIDIAN) ?: NoteStore.OBSIDIAN)

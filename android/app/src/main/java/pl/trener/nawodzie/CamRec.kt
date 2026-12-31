@@ -758,7 +758,7 @@ object CamRec {
     private fun stabLabel() = if (Prefs.stabMode == "superh" && Prefs.stabHLock) "horizon" else Prefs.stabMode
 
     private fun cleanup(dir: File, base: String) {
-        for (ext in listOf("mp4", "pcm", "meta", "info", "pts", "aac.tmp", "gyro.csv")) try { File(dir, "$base.$ext").delete() } catch (_: Exception) {}
+        for (ext in listOf("mp4", "pcm", "meta", "info", "pts", "aac.tmp", "gyro.csv", "m16", "clean")) try { File(dir, "$base.$ext").delete() } catch (_: Exception) {}
     }
 
     /** Droga dźwięku przez mikrofon i koder AAC (ms) – o tyle dźwięk jest w pliku później, niż wynika z chwili odebrania próbek. */
@@ -805,10 +805,13 @@ object CamRec {
         }
         val tm = rt
         val stamp: ((java.io.FileDescriptor) -> Unit)? = if (tm != null && tm.firstUtc > 0 && Prefs.mp4Meta) { fd -> Mp4Stamp.apply(fd, tm.firstUtc, tm.json) } else null
+        // wiatr wycisza się przed zapisem w Galerii; bez modelu albo przy błędzie film dostaje oryginał
+        val wind = Prefs.filmWind; val m16 = File(dir, "$base.m16"); val clean = FilmSound.forFilm(pcm, sr, ch, m16, File(dir, "$base.clean"), wind)
+        val offMs = soundShift(sound0, tm?.firstCap ?: 0L) + Prefs.audioOffsetMs
         val uri: Uri? = try {
             // Pierwsza klatka filmu to zawsze pierwsza klatka po starcie – także przy wyprzedzeniu stabilizacji (film czeka wtedy na wypełnienie
             // bufora), więc dźwięku nie wolno przesuwać o to opóźnienie.
-            Muxer.mux(app, vFile, pcm, sr, ch, soundShift(sound0, tm?.firstCap ?: 0L) + Prefs.audioOffsetMs, started, suffix, stamp, film)
+            Muxer.mux(app, vFile, clean ?: pcm, sr, ch, offMs, started, suffix, stamp, film)
         } catch (e: Throwable) {
             Log.e(TAG, "mux", e)
             try {
@@ -830,12 +833,14 @@ object CamRec {
                         Notifier.toast("Dane kalibracji: Dokumenty/TrenerNaWodzie/Kalibracja")
                 } catch (e: Throwable) { Log.w(TAG, "log export", e) }
                 if (film == null && key.isNotEmpty()) Rescue.remember(app, key, vFile, tm?.first ?: 0)
+                if (!audioMissing) FilmSound.keep(started, pcm, sr, ch, m16, offMs, suffix, if (clean != null) wind else Wind.NONE, uri, tm?.firstUtc ?: 0L, json)
                 cleanup(dir, base)
                 lastUri = uri
                 Notifier.toast(when {
                     audioMissing -> "Nie udało się dołączyć dźwięku – zapisano samo wideo"
                     film != null -> "Odzyskano przerwane nagranie z $hm – jest w Galerii"
                     recovered -> "Odzyskano nagranie z poprzedniej sesji – jest w Galerii"
+                    clean == null && wind != Wind.NONE && sr > 0 -> "Zapisano w Galerii, ale bez wyciszania wiatru. Wyciszysz go w Ustawienia → Dźwięk nagrań."
                     else -> "Zapisano w Galerii (Filmy/TrenerNaWodzie)"
                 })
                 // jest już opis obrazu dla tych ustawień – można odzyskać przerwane nagranie, które na niego czekało

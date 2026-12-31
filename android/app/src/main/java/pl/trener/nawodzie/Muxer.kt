@@ -108,7 +108,7 @@ object Muxer {
         fun close()
     }
 
-    private class FileSource(video: File) : Source {
+    private class FileSource(open: (MediaExtractor) -> Unit) : Source {
         private val ex = MediaExtractor()
         override val fmt: MediaFormat
         override val t0: Long
@@ -117,7 +117,7 @@ object Muxer {
         override var key = false; private set
         init {
             try {
-                ex.setDataSource(video.absolutePath)
+                open(ex)
                 val i = (0 until ex.trackCount).firstOrNull { ex.getTrackFormat(it).getString(MediaFormat.KEY_MIME)?.startsWith("video/") == true }
                     ?: throw IllegalStateException("brak ścieżki wideo")
                 fmt = ex.getTrackFormat(i)
@@ -137,14 +137,20 @@ object Muxer {
     }
 
     fun mux(ctx: Context, video: File, pcm: File, sampleRate: Int, channels: Int, offsetMs: Long, takenMs: Long, suffix: String = "", stamp: ((java.io.FileDescriptor) -> Unit)? = null,
-            rescued: Rescue.Film? = null): Uri? {
+            rescued: Rescue.Film? = null): Uri? =
+        join(ctx, { rescued?.source() ?: FileSource { it.setDataSource(video.absolutePath) } }, File(video.parentFile, video.nameWithoutExtension + ".aac.tmp"), pcm, sampleRate, channels, offsetMs, takenMs, suffix, stamp)
+
+    /** Ten sam film z innym dźwiękiem: obraz przepisany bez zmian z filmu w Galerii. */
+    fun again(ctx: Context, film: Uri, pcm: File, sampleRate: Int, channels: Int, offsetMs: Long, takenMs: Long, suffix: String, stamp: ((java.io.FileDescriptor) -> Unit)?): Uri? =
+        join(ctx, { FileSource { it.setDataSource(ctx, film, null) } }, File(ctx.cacheDir, "again_$takenMs.aac.tmp"), pcm, sampleRate, channels, offsetMs, takenMs, suffix, stamp)
+
+    private fun join(ctx: Context, open: () -> Source, aacFile: File, pcm: File, sampleRate: Int, channels: Int, offsetMs: Long, takenMs: Long, suffix: String, stamp: ((java.io.FileDescriptor) -> Unit)?): Uri? {
         var src: Source? = null
-        val aacFile = File(video.parentFile, video.nameWithoutExtension + ".aac.tmp")
         var reader: AacReader? = null
         var out: Out? = null
         var muxer: MediaMuxer? = null
         try {
-            val film = rescued?.source() ?: FileSource(video); src = film
+            val film = open(); src = film
             val vFmt = film.fmt; val t0 = film.t0; val durUs = film.durUs
 
             // dźwięk kodujemy do pliku tymczasowego (nie do pamięci) – długie nagrania nie wyczerpią pamięci aplikacji
