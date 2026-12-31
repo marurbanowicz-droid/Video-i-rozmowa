@@ -78,7 +78,7 @@ object Budget {
     private fun warn(rec: Boolean, temp: Float, thermal: Int, now: Long) {
         val m = min
         if (m > 15) toldLow = Int.MAX_VALUE
-        if (m in 0..10 && (rec || onWarn != null)) {
+        if (m in 0..Prefs.budgetWarn && Prefs.budgetWarn > 0 && (rec || onWarn != null)) {
             val stage = if (m <= 3) 3 else 10
             if (stage < toldLow) {
                 toldLow = stage
@@ -86,16 +86,18 @@ object Budget {
                 tell("Zostało ok. ${maxOf(1, m)} min nagrań: $why", if (stage == 3) "Kończy się " + (if (batteryMin in 0..m) "bateria" else "miejsce na nagrania") else null)
             }
         }
-        if ((thermal >= 3 || temp >= 45f) && (rec || onWarn != null) && (toldHot == 0L || now - toldHot > 5 * 60_000)) {
+        if (Prefs.heatWarn && (thermal >= 3 || temp >= 45f) && (rec || onWarn != null) && (toldHot == 0L || now - toldHot > 5 * 60_000)) {
             toldHot = now
             tell("Telefon jest gorący (${Math.round(temp)}°C). Schowaj go w cień, bo może przerwać nagranie", "Telefon się przegrzewa")
         }
     }
 
-    private fun tell(text: String, voice: String?) {
+    private fun tell(text: String, voice: String?) = alert(text, voice, true)
+    /** Ostrzeżenie na ekranie trenera (albo w dymku, gdy jest schowany), z wibracją i głosem. */
+    fun alert(text: String, voice: String?, buzz: Boolean) {
         onWarn?.invoke(text) ?: Notifier.toast(text)
-        Haptic.lost()
-        if (voice != null) Notifier.say(voice)
+        if (buzz) Haptic.lost()
+        if (voice != null && Prefs.warnVoice) Notifier.say(voice)
     }
 
     fun details(): String {

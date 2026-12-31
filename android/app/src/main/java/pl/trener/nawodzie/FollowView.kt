@@ -73,7 +73,7 @@ class FollowView(ctx: Context) : View(ctx) {
         val dx = if (mode == Mode.LEAVE && shake) sin(age / 22f) * 7 * d * max(0f, 1 - age / 260f) else 0f
         corners(c, cx + dx, cy, cw / 2, ch / 2, if (strong) ACCENT else TXT)
         val side = if (mode == Mode.HOLD) m?.side ?: 0f else 0f
-        val need = abs(side)
+        val need = if (Prefs.followArrows) abs(side) else 0f
         if (need > 0.8f && !pushed) { pushed = true; Haptic.tick() } else if (need < 0.65f) pushed = false
         if (pushed) arrows(c, if (side > 0) -1 else 1, now)
         postInvalidateOnAnimation()

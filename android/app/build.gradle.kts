@@ -17,6 +17,8 @@ android {
         targetSdk = 34
         versionCode = ver.getProperty("versionCode").toInt()
         versionName = ver.getProperty("versionName")
+        // telefony mają procesory ARM; biblioteki dla x86 potrzebne byłyby tylko w emulatorze
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
         buildConfigField("String", "GH_REPO", "\"marurbanowicz-droid/Video-i-rozmowa\"")
         buildConfigField("String", "WEB_URL", "\"https://marurbanowicz-droid.github.io/Video-i-rozmowa/\"")
     }
@@ -45,6 +47,8 @@ android {
     }
     kotlinOptions { jvmTarget = "17" }
     buildFeatures { buildConfig = true }
+    // biblioteki spakowane w pliku APK: aktualizacja jest ponad trzy razy mniejsza
+    packaging { jniLibs { useLegacyPackaging = true } }
     lint {
         checkReleaseBuilds = false
         abortOnError = false

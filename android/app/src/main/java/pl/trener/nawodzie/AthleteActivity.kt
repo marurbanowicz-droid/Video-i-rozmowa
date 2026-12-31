@@ -83,7 +83,7 @@ class AthleteActivity : AppCompatActivity(), Engine.Ui {
     private val screenRx = object : android.content.BroadcastReceiver() {
         override fun onReceive(c: Context, i: Intent) {
             // tylko gdy to ten ekran był przed chwilą na wierzchu
-            if (lockSec() > 0 && Engine.active && (resumed || android.os.SystemClock.elapsedRealtime() - pausedAt < 2000)) { locked = true; lock.darkNow(); lockMode() }
+            if (lockSec() > 0 && Prefs.athLockKey && Engine.active && (resumed || android.os.SystemClock.elapsedRealtime() - pausedAt < 2000)) { locked = true; lock.darkNow(); lockMode() }
         }
     }
     private fun talkingNow() = !Engine.fullMute && (if (Prefs.talkMode == "ptt") Engine.pttActive else !Engine.athMuted)
@@ -91,7 +91,7 @@ class AthleteActivity : AppCompatActivity(), Engine.Ui {
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean { if (!locked) armLock(); return super.dispatchTouchEvent(ev) }
     override fun onWindowFocusChanged(hasFocus: Boolean) { super.onWindowFocusChanged(hasFocus); if (hasFocus && !locked) armLock() else mainHandler.removeCallbacks(lockR) }
     override fun onResume() {
-        super.onResume(); resumed = true; overKeyguard(lockSec() > 0)
+        super.onResume(); resumed = true; overKeyguard(lockSec() > 0 && Prefs.athLockKey)
         if (locked) { if (lock.visibility != View.VISIBLE) lock.lock(4000) else lock.wake(); lockMode() } else armLock()
     }
     override fun onPause() { resumed = false; pausedAt = android.os.SystemClock.elapsedRealtime(); mainHandler.removeCallbacks(lockR); super.onPause() }

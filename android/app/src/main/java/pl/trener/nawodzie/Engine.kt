@@ -283,6 +283,7 @@ object Engine {
         val n = d.limit()
         val sink = pcmSink; val note = noteSink
         if (sink != null || note != null) {
+            MicWatch.feed(d.asShortBuffer())
             val copy = ByteArray(n); d.get(copy); d.position(0)
             sink?.invoke(copy, rate, channels); note?.invoke(copy, rate, channels)
         }

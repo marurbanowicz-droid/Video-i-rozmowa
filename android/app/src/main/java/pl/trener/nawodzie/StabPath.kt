@@ -263,6 +263,8 @@ class PathSmoother(private val fc: Double) {
     private var t1 = 0.0; private var t2 = 0.0
     private val past = ArrayDeque<PathSample>()                                // telefon z ostatniej ok. 1,2 s – do oceny, czy kamera jest prowadzona
 
+    /** Trzymanie zawodnika: jak szybko kadr za nim nadąża (Hz) i jak daleko od środka w pionie może być (część wysokości kadru). */
+    var holdFc = 0.45; var edge = 0.36
     /** Gdzie jest zawodnik względem kierunku telefonu: 0 – na wprost, ±1 – na granicy zapasu kadru (plus = w lewo). */
     var side = 0.0; private set
 
@@ -314,7 +316,7 @@ class PathSmoother(private val fc: Double) {
             val m = when (c) { 0 -> mH; 1 -> mV; else -> 0.0 }
             val h2 = when { x2 == null -> 0.0; c == 0 -> dot(x2, eu); c == 1 -> dot(x2, er); else -> dot(x2, EF) }
             // zawodnik płynie równo (bez drżenia ręki), więc przy trzymaniu go w kadrze kamera może nadążać szybciej
-            val f = if (c == 0) fc + max(0.0, HOLD_FC - fc) * (now.mate?.hold ?: 0.0) else fc
+            val f = if (c == 0) fc + (holdFc - fc) * (now.mate?.hold ?: 0.0) else fc
             out[c] = solve(t, g[c], if (m > 0) a[c] else null, m, n, v1 != null, x2 != null, h2, f)
         }
         val r = DoubleArray(3) { out[0] * eu[it] + out[1] * er[it] + out[2] * EF[it] }
@@ -359,7 +361,7 @@ class PathSmoother(private val fc: Double) {
             val off = wrap(o.yaw - ref - yMid)
             if (i == 0) side = if (mH > 1e-6) off / mH else 0.0
             s.turn = o.hold * (yMid + off.coerceIn(-ROOM * mH, ROOM * mH) - y[own])
-            val now = if (lock) s.elev else e[own]; val want = now.coerceIn(o.elev - EDGE * high, o.elev + EDGE * high)
+            val now = if (lock) s.elev else e[own]; val want = now.coerceIn(o.elev - edge * high, o.elev + edge * high)
             val lim = if (want > now) min(want, max(now, eMid + ROOM * mV)) else max(want, min(now, eMid - ROOM * mV))
             s.lift = o.hold * (lim - now)
         }
@@ -441,9 +443,7 @@ class PathSmoother(private val fc: Double) {
     companion object {
         private const val SPAN = 1.2      // s – z jakiego czasu oceniane jest prowadzenie kamery
         private const val LEAD = 0.6      // s – jak długo przewidywany ruch trwa po końcu bufora
-        private const val HOLD_FC = 0.45  // Hz – jak szybko kadr nadąża za wskazanym zawodnikiem
         private const val ROOM = 0.85     // jaką część zapasu kadru może zająć przesunięcie w stronę zawodnika
-        private const val EDGE = 0.36     // najdalej od środka w pionie (część wysokości kadru) może być zawodnik
         /** Siatka przewidywania za końcem bufora (s): gęsto na początku, dalej rzadziej, do 5 s. */
         private val EXT = DoubleArray(34) { i -> if (i < 10) (i + 1) / 30.0 else 1 / 3.0 + (i - 9) * 0.2 }
         /** Ustawienie „siła wygładzania” (0,2 / 0,35 / 0,6 / 1,0) → częstotliwość graniczna. */

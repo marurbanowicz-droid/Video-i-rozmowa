@@ -25,6 +25,7 @@ class SettingsFragment : PreferenceFragmentCompat(), SharedPreferences.OnSharedP
     companion object {
         val SECTIONS = listOf(
             Triple("rec", "Nagrywanie i obraz", "Jakość, proporcje, stabilizacja, synchronizacja dźwięku"),
+            Triple("extra", "Trzymanie zawodnika i ostrzeżenia", "Kadr za zawodnikiem, zapas nagrań, przegrzanie, mikrofon, udostępnianie"),
             Triple("look", "Wygląd i dotyk", "Kolor akcentu, wibracje"),
             Triple("talk", "Rozmowa i przyciski", "Tryb rozmowy, przyciski głośności i słuchawek"),
             Triple("snd", "Dźwięk i notatki", "Mikrofon, głośność, redukcja szumów, notatki głosowe"),
@@ -114,6 +115,26 @@ class SettingsFragment : PreferenceFragmentCompat(), SharedPreferences.OnSharedP
             img.action("Gdzie są nagrania?", "Galeria → Filmy / TrenerNaWodzie. Dźwięk jest dołączany po zatrzymaniu nagrania.") {}
         }
 
+        if (coach) {
+            val fol = cat("Trzymanie zawodnika w kadrze", "extra")
+            fol.sw("follow", "Trzymaj zawodnika po dotknięciu", "W trakcie nagrania w SUPER, SUPER+H i HORYZONT. Wyłączone: dotknięcie obrazu nic nie robi.", true)
+            fol.list("follow_speed", "Jak szybko kadr nadąża", arrayOf("Spokojnie", "Normalnie", "Szybko"), arrayOf("0.25", "0.45", "0.9"), "0.45")
+            fol.list("follow_vert", "W pionie", arrayOf("Prowadzę sam, zawodnik nie wyjdzie poza krawędź", "Zawodnik na środku także w pionie", "Prowadzę całkiem sam"), arrayOf("0.36", "0", "9"), "0.36")
+            fol.list("follow_lost", "Gdy zawodnik zniknie, szukaj przez", arrayOf("2 sekundy", "3 sekundy", "5 sekund", "10 sekund"), arrayOf("2", "3", "5", "10"), "3")
+            fol.sw("follow_arrows", "Strzałki przy ramce", "Podpowiadają, w którą stronę obrócić telefon, gdy kończy się zapas kadru.", true)
+            for (k in listOf("follow_speed", "follow_vert", "follow_lost", "follow_arrows")) fol.findPreference<Preference>(k)?.dependency = "follow"
+            val wr = cat("Zapas nagrań i ostrzeżenia", "extra")
+            wr.sw("budget_show", "Pokazuj, ile jeszcze nagram", "Minuty pod nazwą pokoju, według miejsca i baterii.", true)
+            wr.list("budget_warn", "Ostrzegaj o małym zapasie", arrayOf("Przy 10 i 3 minutach", "Tylko przy 3 minutach", "Nigdy"), arrayOf("10", "3", "0"), "10")
+            wr.sw("heat_warn", "Ostrzegaj o przegrzaniu telefonu", null, true)
+            wr.list("mic_warn", "Ostrzegaj, gdy mikrofon milczy", arrayOf("Po 5 s", "Po 10 s", "Po 30 s", "Nigdy"), arrayOf("5", "10", "30", "0"), "10").apply {
+                summaryProvider = Preference.SummaryProvider<ListPreference> { p -> "${p.entry ?: "Po 10 s"}. W czasie nagrywania filmu i notatki, gdy mikrofon nie łapie zupełnie nic (np. rozładowane słuchawki)." }
+            }
+            wr.sw("warn_voice", "Ostrzeżenia także głosem", "Dotyczy zapasu nagrań, przegrzania i mikrofonu.", true)
+            val sh = cat("Udostępnianie", "extra")
+            sh.sw("share_btn", "Przycisk na ekranie startowym", "„Udostępnij dzisiejsze nagrania”. Skrót po przytrzymaniu ikony aplikacji zostaje zawsze, bo Android nie pozwala go ukryć.", true)
+        }
+
         val ui0 = cat("Wygląd i dotyk", "look")
         ui0.list("accent", "Kolor akcentu", arrayOf("Malinowy", "Szałwia", "Terakota", "Ciepła szarość", "Żółty", "Własny kolor"),
             arrayOf("#D4707C", "#94AE97", "#C4907A", "#C9C2B8", "#F1E65C", "own"), "#D4707C")
@@ -123,6 +144,10 @@ class SettingsFragment : PreferenceFragmentCompat(), SharedPreferences.OnSharedP
         ui0.sw("haptics", "Wibracje przycisków", "Krótka wibracja przy przełączaniu: włączenie i wyłączenie czuć inaczej.", true)
         if (!coach) ui0.list("ath_lock", "Blokada ekranu", arrayOf("Po 5 s", "Po 10 s", "Po 30 s", "Po 1 minucie", "Wyłączona"), arrayOf("5", "10", "30", "60", "0"), "10").apply {
             summaryProvider = Preference.SummaryProvider<ListPreference> { p -> "${p.entry ?: "Po 10 s"}. Ekran gaśnie i nie reaguje na przypadkowe dotknięcia. Aby go odblokować, dotknij i zakręć kołem. W trybie push-to-talk nie działa." }
+        }
+        if (!coach) {
+            ui0.sw("ath_lock_key", "Koło zamiast blokady telefonu", "W czasie sesji boczny klawisz pokazuje od razu koło, bez kodu i odcisku palca. Wyłączone: najpierw zwykła blokada telefonu.", true)
+            ui0.list("ath_lock_turn", "Obrót koła", arrayOf("Pół obrotu (łatwiej w rękawiczkach)", "Prawie cały obrót"), arrayOf("170", "290"), "290")
         }
 
         val talk = cat("Rozmowa i przyciski", "talk")
@@ -328,6 +353,8 @@ class SettingsFragment : PreferenceFragmentCompat(), SharedPreferences.OnSharedP
                 }
                 activity?.recreate()
             }
+            "follow" -> if (!Prefs.follow) CamRec.unfollow()
+            "follow_speed", "follow_vert", "follow_lost", "follow_arrows", "budget_show", "budget_warn", "heat_warn", "mic_warn", "warn_voice", "share_btn", "ath_lock_key", "ath_lock_turn" -> {}
             "rec_raw" -> Notifier.toast("Zmiana zadziała od następnej sesji")
             "standby_coach", "standby_ath" -> StandbyService.ensure(requireContext())
             "sport_inv_h", "sport_inv_v", "sport_inv_roll" -> {}

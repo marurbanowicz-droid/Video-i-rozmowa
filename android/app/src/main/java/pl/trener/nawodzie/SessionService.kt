@@ -62,6 +62,8 @@ class SessionService : LifecycleService() {
     private val ui = Engine.Ui { updateNotification() }
     private val budgetR = object : Runnable { override fun run() { Budget.tick(this@SessionService); mainHandler.postDelayed(this, 15_000) } }
 
+    private val micR = object : Runnable { override fun run() { MicWatch.tick(this@SessionService); mainHandler.postDelayed(this, 2_000) } }
+
     override fun onCreate() {
         super.onCreate()
         CpuDiag.startSampling()
@@ -93,6 +95,7 @@ class SessionService : LifecycleService() {
         acquireLocks()
         Controls.start(this)
         if (coach && camera) { CamRec.bind(this, this); mainHandler.removeCallbacks(budgetR); mainHandler.postDelayed(budgetR, 1500) }
+        if (coach) { mainHandler.removeCallbacks(micR); mainHandler.postDelayed(micR, 2_000) }
         return START_NOT_STICKY
     }
 
@@ -143,7 +146,7 @@ class SessionService : LifecycleService() {
 
     override fun onDestroy() {
         Engine.removeUi(ui)
-        mainHandler.removeCallbacks(budgetR)
+        mainHandler.removeCallbacks(budgetR); mainHandler.removeCallbacks(micR)
         Controls.stop()
         running = false
         if (coach) CamRec.unbind()

@@ -1108,6 +1108,7 @@ void main() { gl_FragColor = texture2D(sTex, vT); }"""
         if (!picked) return@post
         picked = false
         if (c == null || released) { CamRec.followEvent(CamRec.FOLLOW_NONE); return@post }
+        path.holdFc = Prefs.followSpeed; screen.holdFc = max(SCREEN_FC, Prefs.followSpeed); path.edge = Prefs.followEdge; screen.edge = Prefs.followEdge
         drop(); chase = c; c.id = aim.begin(c.first.t, c.f.yaw, c.f.elev); aimOn = true
         feeder.run()
     }
@@ -1269,7 +1270,7 @@ void main() { gl_FragColor = texture2D(sTex, vT); }"""
     private fun after(c: Chase) {
         val tr = c.tracker ?: return
         c.st[0] = tr.t; c.st[1] = tr.yaw; c.st[2] = tr.elev; c.st[3] = tr.vYaw; c.st[4] = tr.vElev; c.st[5] = tr.s
-        if (aim.gone > (if (c.held) 3.0 else 0.4)) { letGo(if (c.held) CamRec.FOLLOW_LOST else CamRec.FOLLOW_NONE); return }
+        if (aim.gone > (if (c.held) Prefs.followLost else 0.4)) { letGo(if (c.held) CamRec.FOLLOW_LOST else CamRec.FOLLOW_NONE); return }
         if (!c.held && c.seen && lastTc / 1e9 - tr.t < 0.12) { c.held = true; CamRec.followEvent(CamRec.FOLLOW_ON) }
         feed()
     }

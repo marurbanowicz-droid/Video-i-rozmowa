@@ -106,6 +106,31 @@ object Prefs {
     val nVoice get() = sp.getBoolean("n_voice", false)
     /** Zawodnik: po ilu sekundach bez dotykania ekran gaśnie i się blokuje (0 – nigdy). */
     val athLock: Int get() = (sp.getString("ath_lock", "10") ?: "10").toIntOrNull()?.coerceIn(0, 600) ?: 10
+    /** Zawodnik: boczny klawisz pokazuje od razu koło aplikacji zamiast blokady telefonu. */
+    val athLockKey get() = sp.getBoolean("ath_lock_key", true)
+    /** Zawodnik: o ile stopni trzeba obrócić koło. */
+    val athLockTurn: Float get() = (sp.getString("ath_lock_turn", "290") ?: "290").toFloatOrNull()?.coerceIn(90f, 340f) ?: 290f
+
+    // ---------- trzymanie zawodnika w kadrze ----------
+    val follow get() = sp.getBoolean("follow", true)
+    /** Jak szybko kadr nadąża za zawodnikiem (Hz). */
+    val followSpeed: Double get() = (sp.getString("follow_speed", "0.45") ?: "0.45").toDoubleOrNull()?.coerceIn(0.1, 1.5) ?: 0.45
+    /** Jak daleko od środka w pionie może być zawodnik (część wysokości kadru; 0 – na środku, 9 – bez ograniczenia). */
+    val followEdge: Double get() = (sp.getString("follow_vert", "0.36") ?: "0.36").toDoubleOrNull()?.coerceIn(0.0, 9.0) ?: 0.36
+    /** Po ilu sekundach bez zawodnika kadr przestaje go szukać. */
+    val followLost: Double get() = (sp.getString("follow_lost", "3") ?: "3").toDoubleOrNull()?.coerceIn(1.0, 30.0) ?: 3.0
+    val followArrows get() = sp.getBoolean("follow_arrows", true)
+
+    // ---------- zapas nagrań, ostrzeżenia, udostępnianie ----------
+    val budgetShow get() = sp.getBoolean("budget_show", true)
+    /** Przy ilu minutach zapasu ostrzegać (0 – nigdy, 3 – tylko przy 3, 10 – przy 10 i 3). */
+    val budgetWarn: Int get() = (sp.getString("budget_warn", "10") ?: "10").toIntOrNull() ?: 10
+    val heatWarn get() = sp.getBoolean("heat_warn", true)
+    val warnVoice get() = sp.getBoolean("warn_voice", true)
+    /** Po ilu sekundach zupełnej ciszy z mikrofonu ostrzegać w czasie nagrywania (0 – nigdy). */
+    val micWarn: Int get() = (sp.getString("mic_warn", "10") ?: "10").toIntOrNull()?.coerceIn(0, 300) ?: 10
+    val shareBtn get() = sp.getBoolean("share_btn", true)
+
     var speaker: Boolean
         get() = sp.getBoolean("speaker", false)
         set(v) = sp.edit().putBoolean("speaker", v).apply()

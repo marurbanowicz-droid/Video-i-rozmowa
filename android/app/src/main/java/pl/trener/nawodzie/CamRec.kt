@@ -94,7 +94,7 @@ object CamRec {
     var onFollow: ((Int) -> Unit)? = null
     fun followEvent(e: Int) = onMain { onFollow?.invoke(e) }
     /** Działa w czasie nagrania w trybach, w których kadr stabilizuje aplikacja (SUPER, SUPER+H, HORYZONT). */
-    val canFollow: Boolean get() = filming && superOn && engine?.canFollow() == true
+    val canFollow: Boolean get() = Prefs.follow && filming && superOn && engine?.canFollow() == true
     fun point(x: Double, y: Double, mm: Double, at: Long) { engine?.point(x, y, mm, at) }
     fun follow() { engine?.follow() }
     fun unfollow() { engine?.unfollow() }
@@ -715,6 +715,7 @@ object CamRec {
                             try { videoCapture?.targetRotation = rotation } catch (_: Exception) {}
                             if (pendingRebind) { pendingRebind = false; rebind() }
                             scheduleSleep()
+                            if (!uiVisible) GpsClock.stop()       // nagranie skończone przy zgaszonym ekranie: GPS nie jest już potrzebny
                             if (ev.hasError()) Log.w(TAG, "finalize error ${ev.error}", ev.cause)
                             if (vFile.exists() && vFile.length() > 0) {
                                 saving.incrementAndGet()

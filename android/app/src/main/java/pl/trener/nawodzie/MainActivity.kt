@@ -80,7 +80,7 @@ class MainActivity : AppCompatActivity() {
     /** Przycisk udostępniania pojawia się, gdy są dzisiejsze nagrania. */
     private fun showToday() = Thread {
         val f = Today.films(applicationContext)
-        onMain { shareBtn.text = "Udostępnij dzisiejsze nagrania\n${f.label}"; shareBtn.visibility = if (f.uris.isEmpty()) View.GONE else View.VISIBLE }
+        onMain { shareBtn.text = "Udostępnij dzisiejsze nagrania\n${f.label}"; shareBtn.visibility = if (f.uris.isEmpty() || !Prefs.shareBtn) View.GONE else View.VISIBLE }
     }.start()
 
     private fun handleIntent(i: Intent?) {

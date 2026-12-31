@@ -282,7 +282,7 @@ class CoachActivity : AppCompatActivity(), Engine.Ui {
             override fun onDown(e: MotionEvent) = true
             override fun onSingleTapUp(e: MotionEvent): Boolean {
                 if (peopleOpen || volOpen) { showPeople(false); showVol(false); Haptic.tick(); closed = System.currentTimeMillis() }
-                else if (CamRec.recording != null) touchAthlete(e)
+                else if (CamRec.recording != null && Prefs.follow) touchAthlete(e)
                 return true
             }
             override fun onSingleTapConfirmed(e: MotionEvent): Boolean { confirmAthlete(); return true }
@@ -783,7 +783,7 @@ class CoachActivity : AppCompatActivity(), Engine.Ui {
     /** Pod nazwą pokoju: połączenie i minuty, które jeszcze zmieszczą się w telefonie i wystarczy na nie baterii. */
     private fun statusLine(): CharSequence {
         val link = if (Engine.signalOpen) "POŁĄCZONO" else "ŁĄCZENIE…"
-        val m = Budget.min
+        val m = if (Prefs.budgetShow) Budget.min else -1
         val s = android.text.SpannableStringBuilder(link)
         if (!Engine.signalOpen) s.setSpan(android.text.style.ForegroundColorSpan(ACCENT), 0, s.length, 33)
         if (m >= 0) {
@@ -919,7 +919,7 @@ class CoachActivity : AppCompatActivity(), Engine.Ui {
             Prefs.stabChoice = m
             Haptic.tick(); refresh(); CamRec.rebind()
         }, lp())
-        box.addView(text("W trybach SUPER, SUPER+H i HORYZONT dotknij zawodnika w trakcie nagrania, a kadr będzie go trzymał na środku. " +
+        if (Prefs.follow) box.addView(text("W trybach SUPER, SUPER+H i HORYZONT dotknij zawodnika w trakcie nagrania, a kadr będzie go trzymał na środku. " +
             "Ponowne dotknięcie go puszcza.", 12f, col(R.color.mut)), lp(top = dp(4)))
         box.addView(head("JAKOŚĆ"), lp(top = dp(14)))
         box.addView(choice(listOf("HD" to "HD 720p", "FHD" to "Full HD 1080p", "UHD" to "4K"), Prefs.quality) { q ->
@@ -1023,7 +1023,7 @@ class CoachActivity : AppCompatActivity(), Engine.Ui {
         peoplePill.contentDescription = "Połączeni: $on z ${all.size}, otwórz"
         brandName.text = roomName()
         brandSub.text = statusLine(); brandSub.setTextColor(0xE0FFFFFF.toInt())
-        brand.contentDescription = "Panel pokoju" + if (Budget.min >= 0) ". Nagrasz jeszcze ok. ${Budget.min} min" else ""
+        brand.contentDescription = "Panel pokoju" + if (Prefs.budgetShow && Budget.min >= 0) ". Nagrasz jeszcze ok. ${Budget.min} min" else ""
         val solo1 = if (Engine.soloCid != null) Engine.soloName else null
         banner(if (Engine.allMute) "PONTON – wyciszono wszystkich · dotknij, aby przywrócić" else if (Engine.fullMute) "Wyciszono wszystko · dotknij, aby przywrócić"
             else if (solo1 != null) (if (Engine.soloUp) "Mówisz tylko do: $solo1 · dotknij, aby wrócić" else "$solo1 bez połączenia, nikt Cię nie słyszy · dotknij, aby mówić do wszystkich") else null)

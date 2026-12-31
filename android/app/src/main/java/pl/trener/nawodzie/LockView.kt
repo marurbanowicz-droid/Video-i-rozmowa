@@ -38,6 +38,7 @@ class LockView(ctx: Context) : View(ctx) {
     private var show = 0f; private var showA: ValueAnimator? = null        // 0 – sama czerń, 1 – widać koło
     private var back = 0f; private var backA: ValueAnimator? = null        // krycie czarnego tła przy blokowaniu i odblokowaniu
     private var turned = 0f; private var last = 0f; private var step = 0
+    private val need get() = Prefs.athLockTurn                              // obrót potrzebny do odblokowania (stopnie, w dowolną stronę)
     private var grabbed = false; private var opening = false
     private var returnA: ValueAnimator? = null
     private var hint = -1f; private var hintA: ValueAnimator? = null       // poświata biegnąca od gałki – podpowiada ruch
@@ -151,9 +152,9 @@ class LockView(ctx: Context) : View(ctx) {
             MotionEvent.ACTION_POINTER_DOWN -> if (grabbed) springBack()
             MotionEvent.ACTION_MOVE -> if (grabbed && hypot(e.x - cx, e.y - cy) > 0.3f * r) {
                 val a = angle(e.x, e.y)
-                turned = (turned + norm(a - last)).coerceIn(-TURN - 10f, TURN + 10f); last = a
+                turned = (turned + norm(a - last)).coerceIn(-need - 10f, need + 10f); last = a
                 val s = (turned / 30f).toInt(); if (s != step) { step = s; Haptic.tick() }
-                if (abs(turned) >= TURN) open() else invalidate()
+                if (abs(turned) >= need) open() else invalidate()
             }
             // mokry ekran potrafi na moment zgubić palec – obrót czeka chwilę na ciąg dalszy
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> if (grabbed) { grabbed = false; removeCallbacks(giveUpR); postDelayed(giveUpR, 650) }
@@ -214,7 +215,6 @@ class LockView(ctx: Context) : View(ctx) {
     }
 
     private companion object {
-        const val TURN = 290f                    // obrót potrzebny do odblokowania (stopnie, w dowolną stronę)
         const val SOFT = 0xFF1C2A33.toInt()
     }
 }
