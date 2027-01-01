@@ -920,7 +920,7 @@ void main() { gl_FragColor = texture2D(sTex, vT); }"""
         if (!StabLog.active) return
         if (logSession != StabLog.session) {
             logSession = StabLog.session
-            StabLog.line("# algo=2 lock=$hLock stream=${p.inW}x${p.inH} swap=${p.swap} st=${p.stM.take(6).joinToString(";")} rotation=${p.rotation()} lookahead_ms=${lookNs / 1_000_000} fMain=$fMain lensR=$lensR smooth_s=$sigma stand_s=$standS time_offset_us=${offsetNs / 1_000} rs=$rsDir gyro_hz=${"%.0f".format(Locale.US, Motion.gyroHz)}\n")
+            StabLog.line("# algo=2 lock=$hLock stream=${p.inW}x${p.inH} swap=${p.swap} st=${p.stM.take(6).joinToString(";")} rotation=${p.rotation()} lookahead_ms=${lookNs / 1_000_000} fMain=$fMain lensR=$lensR smooth_s=$sigma stand_s=$standS time_offset_us=${offsetNs / 1_000} rs=1 gyro_hz=${"%.0f".format(Locale.US, Motion.gyroHz)}\n")
         }
         StabLog.line("f,$src,$pts,${fd.exp},${fd.skew},${fd.cz},${fd.e},${fd.k},${fd.phys ?: ""},${"%.4f".format(Locale.US, lastLam)}\n")
     }
