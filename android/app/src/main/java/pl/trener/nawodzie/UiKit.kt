@@ -63,7 +63,7 @@ fun Context.column(padding: Int = 20): LinearLayout = LinearLayout(this).apply {
 fun dotDrawable(color: Int) = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(color); setSize(28, 28) }
 
 fun inviteLink(code: String): String {
-    var u = Prefs.webUrl.let { if (it.contains("?")) it.substringBefore("?") else it } + "?pokoj=" + code
+    var u = BuildConfig.WEB_URL + "?pokoj=" + code
     if (Prefs.turnUrl.isNotEmpty()) u += "&turn=" + URLEncoder.encode(Prefs.turnUrl, "UTF-8")
     return u
 }

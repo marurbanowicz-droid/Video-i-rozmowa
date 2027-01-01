@@ -123,7 +123,7 @@ object NoteStore {
         if (n.tries >= MAX_TRIES && n.text == null) return      // tylko ręczne „Spróbuj ponownie”
         if (n.what != AUDIO && n.text == null) {
             n.tries++; n.error = ""; save(n)                    // licznik przed pracą – gdyby zabrakło pamięci, nie próbujemy w kółko
-            val t = Transcriber.run(pcm(n), m4a(n))
+            val t = Transcriber.run(pcm(n))
             if (t.isBlank()) {
                 n.what = AUDIO
                 Notifier.toast("Nie rozpoznano słów – zapisuję samo nagranie")
@@ -144,7 +144,7 @@ object NoteStore {
         }
         if (n.dest != PHONE && !n.inObsidian) {
             val tree = Prefs.obsidianTree
-            if (tree.isEmpty()) throw IllegalStateException("wybierz folder w Obsidianie (Ustawienia → Dźwięk i notatki)")
+            if (tree.isEmpty()) throw IllegalStateException("wybierz folder w Obsidianie (Ustawienia → Notatki głosowe)")
             val audioName = n.time("yyyy-MM-dd HH.mm.ss") + " notatka.m4a"
             if (withAudio) put(tree, audioName, m4a(n).readBytes())
             val line = "- [ ] " + n.time("HH:mm:ss") + (if (withText) " " + n.text!!.replace(Regex("\\s+"), " ").trim() else "") + (if (withAudio) " ![[$audioName]]" else "")

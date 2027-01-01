@@ -148,8 +148,7 @@ object CamRec {
     @Volatile var curZoom = 1f; private set
     val sportActive get() = stabFx.isNotEmpty()
     private fun releaseStab() { engine?.release(); engine = null; stabFx = emptyList() }
-    private fun modeSuffix(m: String) = when (m) { "super" -> "_SUPER"; "superh" -> if (Prefs.stabHLock) "_HORYZONT" else "_SUPERH"; "eis" -> "_EIS"; else -> "" } +
-        (if ((m == "super" || m == "superh") && Prefs.stabRawCal) "_KALIBRACJA" else "")
+    private fun modeSuffix(m: String) = when (m) { "super" -> "_SUPER"; "superh" -> if (Prefs.stabHLock) "_HORYZONT" else "_SUPERH"; "eis" -> "_EIS"; else -> "" }
 
     // Zabezpieczenia: gdy telefon nie przyjmie większego obrazu z aparatu albo karta graficzna odmówi pracy, wracamy do prostszego układu.
     private var bigFailed = false
@@ -423,7 +422,6 @@ object CamRec {
                 }
                 val ctx0 = appCtx
                 if (lensR > 0.999 && ctx0 != null) lenses = readLenses(ctx0, info, fMain, czMin)
-                fMain *= Prefs.stabFScale
                 zR = lensR; zCzMin = czMin
                 eMin = (lensR * czMin * K_MIN).toFloat()
                 // zoom do 20× niezależnie od zakresu sprzętowego: powyżej niego margines kadru k=e/cz po prostu rośnie
@@ -836,7 +834,7 @@ object CamRec {
                 if (log.exists() && log.length() > 0) try {
                     val name = "trening_" + java.text.SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", java.util.Locale.US).format(java.util.Date(started)) + suffix + "_dane.csv"
                     if (VoiceNote.saveFile(app, name, "text/csv", log, audio = false, sub = "Kalibracja") != null)
-                        Notifier.toast("Dane kalibracji: Dokumenty/TrenerNaWodzie/Kalibracja")
+                        Notifier.toast("Dane stabilizacji: Dokumenty/TrenerNaWodzie/Kalibracja")
                 } catch (e: Throwable) { Log.w(TAG, "log export", e) }
                 if (film == null && key.isNotEmpty()) Rescue.remember(app, key, vFile, tm?.first ?: 0)
                 if (!audioMissing) FilmSound.keep(started, pcm, sr, ch, m16, offMs, suffix, if (clean != null) wind else Wind.NONE, uri, tm?.firstUtc ?: 0L, json, sound0, v16, vo)
@@ -846,7 +844,7 @@ object CamRec {
                     audioMissing -> "Nie udało się dołączyć dźwięku – zapisano samo wideo"
                     film != null -> "Odzyskano przerwane nagranie z $hm – jest w Galerii"
                     recovered -> "Odzyskano nagranie z poprzedniej sesji – jest w Galerii"
-                    clean == null && wind != Wind.NONE && sr > 0 -> "Zapisano w Galerii, ale bez wyciszania wiatru. Wyciszysz go w Ustawienia → Dźwięk nagrań."
+                    clean == null && wind != Wind.NONE && sr > 0 -> "Zapisano w Galerii, ale bez wyciszania wiatru. Wyciszysz go w Ustawienia → Dźwięk filmu → Dźwięk nagrań."
                     FilmVoice.waiting(started).isNotEmpty() -> "Zapisano w Galerii. Głos dołączy po powrocie zasięgu: " + FilmVoice.waiting(started).joinToString(", ")
                     else -> "Zapisano w Galerii (Filmy/TrenerNaWodzie)"
                 })

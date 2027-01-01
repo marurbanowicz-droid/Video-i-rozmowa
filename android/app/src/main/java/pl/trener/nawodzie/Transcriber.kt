@@ -1,45 +1,20 @@
 package pl.trener.nawodzie
 
-import okhttp3.MediaType.Companion.toMediaType
-import okhttp3.MultipartBody
-import okhttp3.OkHttpClient
-import okhttp3.Request
-import okhttp3.RequestBody.Companion.asRequestBody
-import org.json.JSONObject
 import java.io.File
-import java.util.concurrent.TimeUnit
 import kotlin.math.abs
 import kotlin.math.log10
 import kotlin.math.sqrt
 
 /**
- * Zamiana notatki na tekst: model Parakeet w telefonie, a dopóki nie jest pobrany – OpenAI, jeśli w ustawieniach jest klucz.
+ * Zamiana notatki na tekst: model Parakeet w telefonie.
  * Błędy są zgłaszane wyjątkiem z pełnym opisem (widać go w Ustawienia → Notatki głosowe → Kolejka).
  */
 object Transcriber {
     class NotReady(msg: String) : Exception(msg)
 
-    fun run(pcm16k: File, m4a: File): String {
+    fun run(pcm16k: File): String {
         if (Parakeet.ready) return Parakeet.transcribe(split(readPcm(pcm16k)))
-        val key = Prefs.openaiKey
-        if (key.isNotEmpty()) return openai(key, m4a)
         throw NotReady(if (Parakeet.downloading) "czeka na pobranie modelu rozpoznawania mowy" else "model rozpoznawania mowy nie jest pobrany")
-    }
-
-    private fun openai(key: String, file: File): String {
-        val client = OkHttpClient.Builder().callTimeout(180, TimeUnit.SECONDS).readTimeout(180, TimeUnit.SECONDS).build()
-        val body = MultipartBody.Builder().setType(MultipartBody.FORM)
-            .addFormDataPart("model", "whisper-1").addFormDataPart("language", "pl").addFormDataPart("response_format", "json")
-            .addFormDataPart("file", file.name, file.asRequestBody("audio/mp4".toMediaType())).build()
-        val req = Request.Builder().url("https://api.openai.com/v1/audio/transcriptions").header("Authorization", "Bearer $key").post(body).build()
-        client.newCall(req).execute().use { r ->
-            val txt = r.body?.string() ?: ""
-            if (!r.isSuccessful) {
-                val msg = try { JSONObject(txt).optJSONObject("error")?.optString("message") } catch (_: Exception) { null }
-                throw IllegalStateException("OpenAI: " + (if (r.code == 401) "nieprawidłowy klucz" else "błąd ${r.code}") + (msg?.let { " – $it" } ?: ""))
-            }
-            return JSONObject(txt).optString("text").trim()
-        }
     }
 
     fun readPcm(f: File): ShortArray {
