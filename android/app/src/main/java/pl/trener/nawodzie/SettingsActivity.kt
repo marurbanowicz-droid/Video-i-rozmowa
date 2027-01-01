@@ -1,412 +1,499 @@
 package pl.trener.nawodzie
 
+import android.animation.ValueAnimator
+import android.content.Context
+import android.content.Intent
 import android.content.SharedPreferences
+import android.content.res.ColorStateList
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Typeface
+import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.RippleDrawable
 import android.os.Bundle
 import android.text.InputType
+import android.view.Gravity
+import android.view.View
+import android.view.accessibility.AccessibilityNodeInfo
+import android.view.animation.DecelerateInterpolator
+import android.widget.EditText
+import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
-import androidx.preference.EditTextPreference
-import androidx.preference.ListPreference
-import androidx.preference.Preference
-import androidx.preference.PreferenceCategory
-import androidx.preference.PreferenceFragmentCompat
-import androidx.preference.PreferenceScreen
-import androidx.preference.SwitchPreferenceCompat
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 
-class SettingsActivity : AppCompatActivity() {
+/**
+ * Ustawienia: lista działów w kafelkach (podobne tematy razem), każdy dział na osobnym ekranie.
+ * Wiersz pokazuje bieżącą wartość w kolorze akcentu; [ups] odświeża wartości i widoczność wierszy bez budowania ekranu od nowa.
+ */
+class SettingsActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferenceChangeListener {
+    private class Page(val id: String, val icon: Int, val color: Int, val title: String, val sub: String, val foot: String? = null, val body: () -> Unit)
+
+    private var coach = true
+    private var sec: String? = null
+    private var homeY = 0
+    private lateinit var host: FrameLayout
+    private lateinit var tiles: List<List<Page>>
+    private val ups = ArrayList<() -> Unit>()
+    private var box: LinearLayout? = null           // ekran w budowie
+    private var card: LinearLayout? = null          // kafelek w budowie
+    private var updText: String? = null
+
+    private val pickTree = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocumentTree()) { u ->
+        if (u != null) { NoteStore.setTree(this, u); update() }
+    }
+    private val tick = object : Runnable { override fun run() { update(); mainHandler.postDelayed(this, 1500) } }
+    private val ui = Engine.Ui { update() }
+    private val camR = Runnable { if (CamRec.recording != null) Notifier.toast("Zmiana zadziała po zakończeniu nagrania"); CamRec.rebind() }
+    private val recolor = Runnable { if (!isFinishing) recreate() }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         applyAccent()
         super.onCreate(savedInstanceState)
-        if (savedInstanceState == null)
-            supportFragmentManager.beginTransaction().replace(android.R.id.content, SettingsFragment()).commit()
+        coach = intent?.getBooleanExtra("coach", true) ?: true
+        sec = savedInstanceState?.getString("sec"); homeY = savedInstanceState?.getInt("homeY") ?: 0
+        tiles = if (coach) coachPages() else athletePages()
+        host = FrameLayout(this).apply { setBackgroundColor(col(R.color.bg)) }
+        setContentView(host)
+        show(sec, 0)
+        savedInstanceState?.getInt("y")?.let { y -> scroll()?.post { scroll()?.scrollTo(0, y) } }
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) { override fun handleOnBackPressed() = back() })
     }
-}
+    override fun onSaveInstanceState(o: Bundle) { super.onSaveInstanceState(o); o.putString("sec", sec); o.putInt("homeY", homeY); o.putInt("y", scroll()?.scrollY ?: 0) }
+    override fun onResume() { super.onResume(); Prefs.sp.registerOnSharedPreferenceChangeListener(this); Engine.addUi(ui); mainHandler.post(tick) }
+    override fun onPause() { Prefs.sp.unregisterOnSharedPreferenceChangeListener(this); Engine.removeUi(ui); mainHandler.removeCallbacks(tick); super.onPause() }
 
-class SettingsFragment : PreferenceFragmentCompat(), SharedPreferences.OnSharedPreferenceChangeListener {
-    companion object {
-        val SECTIONS = listOf(
-            Triple("rec", "Nagrywanie i obraz", "Jakość, proporcje, stabilizacja, synchronizacja dźwięku"),
-            Triple("extra", "Trzymanie zawodnika i ostrzeżenia", "Kadr za zawodnikiem, zapas nagrań, przegrzanie, mikrofon, udostępnianie"),
-            Triple("look", "Wygląd i dotyk", "Przyciski na dole ekranu, kolor akcentu, wibracje"),
-            Triple("talk", "Rozmowa i przyciski", "Tryb rozmowy, przyciski głośności i słuchawek"),
-            Triple("snd", "Dźwięk i notatki", "Wiatr i głos zawodników w filmie, mikrofon, głośność, redukcja szumów, notatki głosowe"),
-            Triple("net", "Połączenie i powiadomienia", "Jakość rozmowy, zużycie danych, sygnały, czuwanie w tle"),
-            Triple("app", "Aplikacja", "Aktualizacja, bateria, zamykanie"),
-            Triple("dev", "Narzędzia i diagnostyka", "Dla rozwoju aplikacji: kalibracja stabilizacji, zużycie procesora"))
+    private fun scroll() = host.getChildAt(host.childCount - 1) as? ScrollView
+    private fun back() { if (sec == null) finish() else { Haptic.tick(); sec = null; show(null, -1) } }
+    private fun open(p: Page) { Haptic.tick(); homeY = scroll()?.scrollY ?: 0; sec = p.id; show(p.id, 1) }
+    private fun update() { for (u in ups) u() }
+
+    // ================================================================ ekran
+    /** [dir] 1 – wejście do działu, -1 – powrót do listy, 0 – bez animacji. */
+    private fun show(id: String?, dir: Int) {
+        ups.clear()
+        val b = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), dp(10), dp(12), dp(20)) }
+        box = b
+        val p = tiles.flatten().firstOrNull { it.id == id }
+        if (p == null) home() else { header(p.title, p); p.body(); p.foot?.let { b.addView(tv(it, 13f, Fonts.semi, MUT), lp(top = dp(12)).apply { marginStart = dp(18); marginEnd = dp(18) }) } }
+        update()
+        val s = ScrollView(this).apply { isVerticalScrollBarEnabled = false; isFillViewport = true; addView(b) }
+        val old = scroll()
+        host.addView(s, FrameLayout.LayoutParams(-1, -1))
+        if (p == null && homeY > 0) s.post { s.scrollTo(0, homeY) }
+        if (old == null || dir == 0) { host.removeAllViews(); host.addView(s, FrameLayout.LayoutParams(-1, -1)); return }
+        val w = host.width.toFloat()
+        s.translationX = dir * w * 0.25f; s.alpha = 0f
+        s.animate().translationX(0f).alpha(1f).setDuration(220).setInterpolator(DecelerateInterpolator()).start()
+        for (i in 0 until host.childCount - 1) host.getChildAt(i).let { v -> v.animate().alpha(0f).setDuration(120).withEndAction { host.removeView(v) }.start() }
     }
-    private var coach = true
-    private var updPref: Preference? = null
-    private var dataPref: Preference? = null
-    private var treePref: Preference? = null
-    private var modelPref: Preference? = null
-    private var queuePref: Preference? = null
-    private var windPref: Preference? = null
-    private var dockPref: Preference? = null
-    private var whoPref: Preference? = null
-    private val pickTree = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocumentTree()) { u ->
-        if (u != null) { NoteStore.setTree(requireContext(), u); refreshNotes() }
+
+    private fun home() {
+        header("Ustawienia", null)
+        for (t in tiles) tile { for (p in t) row(disc(p.icon, p.color, 42, 22), p.title, { p.sub }, 72, 66) { open(p) } }
+        if (coach) tile {
+            val d = ImageView(this).apply { setImageResource(R.drawable.ic_power); imageTintList = ColorStateList.valueOf(ACCENT); scaleType = ImageView.ScaleType.CENTER_INSIDE; setPadding(dp(10), dp(10), dp(10), dp(10))
+                background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setStroke(dp(2), ACCENT) }; layoutParams = LinearLayout.LayoutParams(dp(42), dp(42)) }
+            row(d, "Zakończ sesję", { "Rozłącza wszystkich i kończy nagranie" }, 72, 66, ACCENT, { Engine.role != Engine.Role.NONE }) { confirmEnd() }
+        }
     }
-    private val notesTick = object : Runnable { override fun run() { refreshNotes(); mainHandler.postDelayed(this, 1500) } }
-    private var stabPref: ListPreference? = null
-    private val ui = Engine.Ui { refreshDynamic() }
-    private val camR = Runnable { if (CamRec.recording != null) Notifier.toast("Zmiana zadziała po zakończeniu nagrania"); CamRec.rebind() }
 
-    override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
-        coach = activity?.intent?.getBooleanExtra("coach", true) ?: true
-        val ctx = preferenceManager.context
-        val screen: PreferenceScreen = preferenceManager.createPreferenceScreen(ctx)
-        preferenceScreen = screen
+    private fun confirmEnd() {
+        Haptic.tick()
+        MaterialAlertDialogBuilder(this).setMessage(if (CamRec.recording != null) "Zakończyć sesję? Trwające nagranie zostanie zapisane, a wszyscy zostaną rozłączeni." else "Zakończyć sesję i rozłączyć wszystkich?")
+            .setPositiveButton("Zakończ") { _, _ -> SessionService.endSession(this); finish() }.setNegativeButton("Anuluj", null).show()
+    }
 
-        val sec = arguments?.getString("sec")
-        val cats = ArrayList<Pair<PreferenceCategory, String>>()
-        fun cat(t: String, s: String) = PreferenceCategory(ctx).apply { title = t; isIconSpaceReserved = false }
-            .also { screen.addPreference(it); cats.add(it to s) }
-        fun PreferenceCategory.sw(k: String, t: String, s: String?, def: Boolean) = SwitchPreferenceCompat(ctx).apply {
-            key = k; title = t; summary = s; setDefaultValue(def); isIconSpaceReserved = false
-        }.also { addPreference(it) }
-        fun PreferenceCategory.list(k: String, t: String, names: Array<String>, values: Array<String>, def: String) = ListPreference(ctx).apply {
-            key = k; title = t; entries = names; entryValues = values; setDefaultValue(def); isIconSpaceReserved = false
-            summaryProvider = ListPreference.SimpleSummaryProvider.getInstance()
-        }.also { addPreference(it) }
-        fun PreferenceCategory.edit(k: String, t: String, def: String, numeric: Boolean = false) = EditTextPreference(ctx).apply {
-            key = k; title = t; setDefaultValue(def); isIconSpaceReserved = false
-            summaryProvider = Preference.SummaryProvider<EditTextPreference> { p -> p.text?.ifEmpty { "—" } ?: "—" }
-            if (numeric) setOnBindEditTextListener { it.inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_SIGNED }
-        }.also { addPreference(it) }
-        fun PreferenceCategory.action(t: String, s: String?, click: () -> Unit) = Preference(ctx).apply {
-            title = t; summary = s; isIconSpaceReserved = false; setOnPreferenceClickListener { click(); true }
-        }.also { addPreference(it) }
+    private fun tv(t: String, sp: Float, f: Typeface, c: Int) = TextView(this).apply { text = t; textSize = sp; typeface = f; setTextColor(c); includeFontPadding = false; setLineSpacing(dp(3).toFloat(), 1f) }
 
-        if (coach) {
-            val img = cat("Obraz i nagrywanie", "rec")
-            img.list("quality", "Jakość nagrania", arrayOf("HD 720p (~45 MB/min)", "Full HD 1080p (~105 MB/min)", "4K (~300 MB/min)"), arrayOf("HD", "FHD", "UHD"), "FHD")
-            run {
-                val ch = CamRec.fpsChoices()
-                img.list("fps", "Klatki na sekundę (FPS)", (listOf("Automatycznie (zwykle 30)") + ch.map { "$it kl./s" + if (it > 30) " – plik większy, telefon grzeje się szybciej" else "" }).toTypedArray(),
-                    (listOf("0") + ch.map { "$it" }).toTypedArray(), "0")
-                img.action("8K", if (CamRec.maxSizeText.isEmpty()) "Otwórz ekran nagrywania, żeby sprawdzić możliwości aparatu."
-                    else "Aparat udostępnia aplikacjom najwyżej ${CamRec.maxSizeText}. " + (if (CamRec.maxSizeText.split("×").firstOrNull()?.toIntOrNull() ?: 0 >= 7680)
-                        "Biblioteka kamery Androida (CameraX) nagrywa jednak najwyżej 4K, więc 8K nie jest jeszcze dostępne w aplikacji."
-                        else "8K nagrywa tylko aparat Samsunga – innym aplikacjom telefon go nie udostępnia.")) {}
-            }
-            img.list("aspect", "Proporcje obrazu", arrayOf("4:3", "16:9 (panoramiczne, jak aparat Samsunga)"), arrayOf("4:3", "16:9"), "16:9")
-            img.sw("watermark", "Czas GPS i odliczanie na nagraniu", "Czas każdej klatki (z GPS, co do milisekundy) w lewym górnym rogu i odliczanie ostatniej minuty w prawym – do synchronizacji z GPX.", true)
-            img.sw("mp4_time", "Czas także w pliku MP4", "Czas pierwszej klatki i dane odliczania zapisane w samym filmie – do GPX-analyzera wystarczy sam plik wideo. Plik JSON obok filmu powstaje zawsze, jako kopia.", true)
-            // ta sama lista, co po dotknięciu przycisku stabilizacji na ekranie trenera
-            stabPref = ListPreference(ctx).apply {
-                key = "stab_pick"; title = "Stabilizacja obrazu"; isPersistent = false; isIconSpaceReserved = false
-                val o = listOfNotNull("off" to "Wyłączona – tylko optyczna (OIS)", if (CamRec.eisSupported || Prefs.stabChoice == "eis") "eis" to "EIS – elektroniczna, systemu telefonu" else null,
-                    "super" to "SUPER – tłumi drgania i kołysanie", "superh" to "SUPER+H – SUPER i poziomy horyzont", "horizon" to "HORYZONT – SUPER+H i stała wysokość horyzontu")
-                entries = o.map { it.second }.toTypedArray(); entryValues = o.map { it.first }.toTypedArray(); value = Prefs.stabChoice
-                setOnPreferenceChangeListener { _, v -> Prefs.stabChoice = v as String; refreshDynamic(); true }
-            }.also { img.addPreference(it) }        // opis ustawiamy sami w refreshDynamic()
-            img.list("stab_stand", "SUPER: kiedy kadr się przesuwa", arrayOf("Szybciej (średnia z 3 s)", "Normalnie (średnia z 5 s)", "Później (średnia z 8 s)", "Od razu za telefonem"), arrayOf("3", "5", "8", "0"), "5").apply {
-                summaryProvider = Preference.SummaryProvider<ListPreference> { p -> "${p.entry ?: "Normalnie (średnia z 5 s)"}. Przy bujaniu kadr stoi, a rusza dopiero, gdy średnie położenie telefonu się zmieni." }
-            }
-            img.list("stab_smooth", "SUPER: siła wygładzania", arrayOf("Słaba – szybko podąża za ruchem", "Średnia", "Mocna", "Bardzo mocna – „pływający” obraz"),
-                arrayOf("0.2", "0.35", "0.6", "1.0"), "0.35")
-            val cal = cat("Kalibracja stabilizacji SUPER", "dev")
-            cal.sw("stab_log", "Zapisuj dane kalibracji", "Plik z danymi żyroskopu obok każdego nagrania SUPER (Dokumenty/TrenerNaWodzie/Kalibracja). Włącz tylko do testów.", false)
-            cal.sw("stab_rawcal", "Nagranie kalibracyjne (bez stabilizacji)", "Tryb SUPER nagrywa ten sam kadr bez korekty – do wyliczenia dokładnych parametrów. Pamiętaj, żeby potem wyłączyć.", false)
-            cal.edit("stab_t_ms", "Korekta czasu żyroskopu (ms)", "0", numeric = true).apply {
-                summaryProvider = Preference.SummaryProvider<EditTextPreference> { p -> "${p.text ?: "0"} ms – zostaw 0, chyba że kalibracja wskaże inną wartość." }
-            }
-            cal.sw("stab_invert", "Odwróć kierunek korekty", "Tylko jeśli w trybie SUPER drgania na podglądzie są wyraźnie większe niż w trybie OIS.", false)
-            cal.list("stab_rs", "Korekta odczytu matrycy („galaretka”)", arrayOf("Włączona (od góry kadru)", "Włączona (odwrócona)", "Wyłączona"), arrayOf("1", "-1", "0"), "1")
-            cal.edit("stab_fscale", "Korekta ogniskowej (proc.)", "100", numeric = true).apply {
-                summaryProvider = Preference.SummaryProvider<EditTextPreference> { p -> "${p.text ?: "100"} – zostaw 100, chyba że kalibracja wskaże inną wartość." }
-            }
-            img.edit("audio_offset", "Korekta synchronizacji dźwięku (ms)", "0", numeric = true).apply {
-                summaryProvider = Preference.SummaryProvider<EditTextPreference> { p -> "${p.text ?: "0"} ms – dodatnia: dźwięk później, ujemna: wcześniej. Sprawdź klaśnięciem w kadrze." }
-            }
-            img.action("Gdzie są nagrania?", "Galeria → Filmy / TrenerNaWodzie. Dźwięk jest dołączany po zatrzymaniu nagrania.") {}
-        }
+    private fun header(t: String, p: Page?) = box!!.addView(LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+        addView(ImageView(context).apply {
+            setImageResource(R.drawable.ic_back); imageTintList = ColorStateList.valueOf(TXT); scaleType = ImageView.ScaleType.CENTER
+            background = RippleDrawable(ColorStateList.valueOf(0x33FFFFFF), null, roundBg(Color.WHITE, dp(24).toFloat())); contentDescription = "Wróć"; setOnClickListener { back() }
+        }, LinearLayout.LayoutParams(dp(48), dp(48)))
+        if (p != null) addView(disc(p.icon, p.color, 36, 19).apply { (layoutParams as LinearLayout.LayoutParams).marginEnd = dp(10) })
+        addView(tv(t, if (p == null) 25f else 21f, Fonts.extra, TXT).apply { if (android.os.Build.VERSION.SDK_INT >= 28) isAccessibilityHeading = true }, LinearLayout.LayoutParams(0, -2, 1f))
+    }, lp(h = dp(56)))
 
-        if (coach) {
-            val fol = cat("Trzymanie zawodnika w kadrze", "extra")
-            fol.sw("follow", "Trzymaj zawodnika po dotknięciu", "W trakcie nagrania w SUPER, SUPER+H i HORYZONT. Wyłączone: dotknięcie obrazu nic nie robi.", true)
-            fol.list("follow_speed", "Jak szybko kadr nadąża", arrayOf("Spokojnie", "Normalnie", "Szybko"), arrayOf("0.25", "0.45", "0.9"), "0.45")
-            fol.list("follow_vert", "W pionie", arrayOf("Prowadzę sam, zawodnik nie wyjdzie poza krawędź", "Zawodnik na środku także w pionie", "Prowadzę całkiem sam"), arrayOf("0.36", "0", "9"), "0.36")
-            fol.list("follow_lost", "Gdy zawodnik zniknie, szukaj przez", arrayOf("2 sekundy", "3 sekundy", "5 sekund", "10 sekund"), arrayOf("2", "3", "5", "10"), "3")
-            fol.sw("follow_arrows", "Strzałki przy ramce", "Podpowiadają, w którą stronę obrócić telefon, gdy kończy się zapas kadru.", true)
-            for (k in listOf("follow_speed", "follow_vert", "follow_lost", "follow_arrows")) fol.findPreference<Preference>(k)?.dependency = "follow"
-            val wr = cat("Zapas nagrań i ostrzeżenia", "extra")
-            wr.sw("budget_show", "Pokazuj, ile jeszcze nagram", "Minuty pod nazwą pokoju, według miejsca i baterii.", true)
-            wr.list("budget_warn", "Ostrzegaj o małym zapasie", arrayOf("Przy 10 i 3 minutach", "Tylko przy 3 minutach", "Nigdy"), arrayOf("10", "3", "0"), "10")
-            wr.sw("heat_warn", "Ostrzegaj o przegrzaniu telefonu", null, true)
-            wr.list("mic_warn", "Ostrzegaj, gdy mikrofon milczy", arrayOf("Po 5 s", "Po 10 s", "Po 30 s", "Nigdy"), arrayOf("5", "10", "30", "0"), "10").apply {
-                summaryProvider = Preference.SummaryProvider<ListPreference> { p -> "${p.entry ?: "Po 10 s"}. W czasie nagrywania filmu i notatki, gdy mikrofon nie łapie zupełnie nic (np. rozładowane słuchawki)." }
-            }
-            wr.sw("warn_voice", "Ostrzeżenia także głosem", "Dotyczy zapasu nagrań, przegrzania i mikrofonu.", true)
-            val sh = cat("Udostępnianie", "extra")
-            sh.sw("share_btn", "Przycisk na ekranie startowym", "„Udostępnij dzisiejsze nagrania”. Skrót po przytrzymaniu ikony aplikacji zostaje zawsze, bo Android nie pozwala go ukryć.", true)
-        }
+    private fun disc(icon: Int, color: Int, size: Int, ic: Int) = ImageView(this).apply {
+        setImageResource(icon); imageTintList = ColorStateList.valueOf(0xFF10161A.toInt()); val m = dp((size - ic) / 2); setPadding(m, m, m, m)
+        background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(color) }; layoutParams = LinearLayout.LayoutParams(dp(size), dp(size))
+    }
 
-        val ui0 = cat("Wygląd i dotyk", "look")
-        if (coach) dockPref = ui0.action("Przyciski na dole ekranu", "—") { startActivity(android.content.Intent(requireContext(), DockActivity::class.java)) }
-        ui0.list("accent", "Kolor akcentu", arrayOf("Malinowy", "Szałwia", "Terakota", "Ciepła szarość", "Żółty", "Własny kolor"),
-            arrayOf("#D4707C", "#94AE97", "#C4907A", "#C9C2B8", "#F1E65C", "own"), "#D4707C")
-        ui0.edit("accent_own", "Własny kolor", "").apply {
-            summaryProvider = Preference.SummaryProvider<EditTextPreference> { p -> (if (p.text.isNullOrBlank()) "Kod HEX, np. #D46E7A." else p.text!!) + " Działa po wybraniu „Własny kolor” powyżej." }
-        }
-        ui0.sw("haptics", "Wibracje przycisków", "Krótka wibracja przy przełączaniu: włączenie i wyłączenie czuć inaczej.", true)
-        if (!coach) ui0.list("ath_lock", "Blokada ekranu", arrayOf("Po 5 s", "Po 10 s", "Po 30 s", "Po 1 minucie", "Wyłączona"), arrayOf("5", "10", "30", "60", "0"), "10").apply {
-            summaryProvider = Preference.SummaryProvider<ListPreference> { p -> "${p.entry ?: "Po 10 s"}. Ekran gaśnie i nie reaguje na przypadkowe dotknięcia. Aby go odblokować, dotknij i zakręć kołem. W trybie push-to-talk nie działa." }
-        }
-        if (!coach) {
-            ui0.sw("ath_lock_key", "Koło zamiast blokady telefonu", "W czasie sesji boczny klawisz pokazuje od razu koło, bez kodu i odcisku palca. Wyłączone: najpierw zwykła blokada telefonu.", true)
-            ui0.list("ath_lock_turn", "Obrót koła", arrayOf("Pół obrotu (łatwiej w rękawiczkach)", "Prawie cały obrót"), arrayOf("170", "290"), "290")
-        }
+    // ================================================================ kafelki i wiersze
+    private fun tile(head: String? = null, rows: () -> Unit) {
+        if (head != null) box!!.addView(tv(head, 13f, Fonts.bold, MUT), lp(top = dp(18)).apply { marginStart = dp(18); marginEnd = dp(18) })
+        val c = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; background = roundBg(col(R.color.card2), dp(24).toFloat()); clipToOutline = true }
+        card = c; rows(); card = null
+        box!!.addView(c, lp(top = if (head != null) dp(8) else dp(12)))
+        // kreska tylko między widocznymi wierszami; pusty kafelek znika
+        ups.add { var first = true; for (i in 0 until c.childCount) { val r = c.getChildAt(i) as LinearLayout; if (r.visibility == View.VISIBLE) { r.getChildAt(0).visibility = if (first) View.GONE else View.VISIBLE; first = false } }
+            c.visibility = if (first) View.GONE else View.VISIBLE }
+    }
 
-        val talk = cat("Rozmowa i przyciski", "talk")
-        talk.list("talk_mode", "Tryb rozmowy", arrayOf("Rozmowa ciągła", "Push-to-talk (naciśnij, aby mówić)"), arrayOf("open", "ptt"), "open")
-        val acts = if (coach) arrayOf("Wycisz wszystko (wysyłanie i odbiór)", "Wycisz mikrofon", "Push-to-talk", "Nagrywanie start / stop", "Notatka głosowa start / stop", "Ponton: wycisz wszystkich")
-                   else arrayOf("Wycisz wszystko (wysyłanie i odbiór)", "Wycisz mikrofon", "Push-to-talk")
-        val actVals = if (coach) arrayOf("mute_all", "mute_mic", "ptt", "record", "note", "mute_everyone") else arrayOf("mute_all", "mute_mic", "ptt")
-        talk.list("headset_action", "Środkowy przycisk słuchawek", acts + "Nic (tylko przywróć dźwięk)", actVals + "none", "mute_all")
-        talk.list("vol_up", "Przycisk głośności +", arrayOf("Zwykła głośność") + acts, arrayOf("volume") + actVals, if (coach) "mute_all" else "volume")
-        talk.list("vol_down", "Przycisk głośności −", arrayOf("Zwykła głośność") + acts, arrayOf("volume") + actVals, if (coach) "record" else "volume")
-        talk.action("Jak działają przyciski", "Działają też przy zgaszonym ekranie. Push-to-talk: przytrzymaj, aby mówić; w słuchawkach Bluetooth – kliknij, aby zacząć i kliknij ponownie, aby skończyć.") {}
+    /** Wspólny szkielet: kreska u góry, pod nią [lead] · napisy · [end]. Zwraca wiersz z treścią. */
+    private fun frame(lead: View?, t: String, tc: Int, lines: List<Pair<Int, () -> String?>>, end: View?, inset: Int, minH: Int, on: (() -> Boolean)?, vis: (() -> Boolean)?): LinearLayout {
+        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; addView(tv(t, if (lead != null) 17f else 16f, Fonts.bold, tc)) }
+        for ((c, get) in lines) {
+            val v = tv("", if (c == MUT) 13f else 14f, Fonts.semi, c); col.addView(v, lp(top = dp(3)))
+            ups.add { val s = get(); v.visibility = if (s.isNullOrEmpty()) View.GONE else View.VISIBLE; if (s != null && v.text.toString() != s) v.text = s }
+        }
+        val body = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; minimumHeight = dp(minH)
+            setPadding(dp(if (lead != null) 16 else 18), dp(11), dp(18), dp(11))
+            if (lead != null) { addView(lead); (lead.layoutParams as LinearLayout.LayoutParams).marginEnd = dp(14) }
+            addView(col, LinearLayout.LayoutParams(0, -2, 1f))
+            if (end != null) { addView(end); (end.layoutParams as LinearLayout.LayoutParams).marginStart = dp(14) }
+        }
+        val wrap = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(View(context).apply { setBackgroundColor(0x14FFFFFF) }, LinearLayout.LayoutParams(-1, dp(1)).apply { marginStart = dp(inset); marginEnd = dp(18) })
+            addView(body, lp())
+        }
+        card!!.addView(wrap, lp())
+        if (vis != null) ups.add { wrap.visibility = if (vis()) View.VISIBLE else View.GONE }
+        if (on != null) ups.add { val e = on(); body.isEnabled = e; body.alpha = if (e) 1f else 0.45f }
+        return body
+    }
+    private fun LinearLayout.tap(f: () -> Unit) { background = RippleDrawable(ColorStateList.valueOf(0x24FFFFFF), null, ColorDrawable(Color.WHITE)); setOnClickListener { f() } }
 
-        if (coach) {
-            val fs = cat("Dźwięk filmu", "snd")
-            fs.list("film_wind", "Wycisz wiatr w filmie", arrayOf("Mocno", "Łagodnie", "Wcale"), arrayOf("strong", "light", "none"), "strong").apply {
-                summaryProvider = Preference.SummaryProvider<ListPreference> { p -> "${p.entry ?: "Mocno"}. Działa po zatrzymaniu nagrania, przed zapisem w Galerii. To samo menu może być przyciskiem na ekranie nagrywania (Wygląd i dotyk)." }
-            }
-            fs.sw("film_signals", "Zostaw gwizdek, trąbkę i pikanie", "Wyciszanie nie rusza stałych tonów.", true)
-            fs.action("Dźwięk nagrań", "Posłuchaj filmów z ostatnich 2 dni z wyciszaniem i bez, i zapisz wybraną wersję jako nowy film.") { startActivity(android.content.Intent(requireContext(), SoundActivity::class.java)) }
-            windPref = fs.action("Plik do wyciszania", "—") { if (!FilmSound.ready) FilmSound.fetch() }
-        }
-        if (coach) {
-            val vo = cat("Głos zawodników w filmie", "snd")
-            vo.sw("voice_on", "Dodawaj głos zawodników", "Telefon zawodnika nagrywa jego głos i dosyła go do filmu, także po powrocie zasięgu. Działa z aplikacją na Androida.", true)
-            whoPref = vo.action("Czyj głos", "—") { whoDialog() }
-            vo.list("voice_where", "Gdzie go zapisać", arrayOf("W dźwięku filmu", "Osobny plik (Dokumenty/TrenerNaWodzie/Głosy)", "W filmie i w osobnym pliku"), arrayOf("mix", "file", "both"), "mix")
-            vo.list("voice_gain", "Głośność zawodników", arrayOf("Ciszej ode mnie", "Równo ze mną", "Głośniej ode mnie"), arrayOf("0.6", "1", "1.7"), "1")
-            for (k in listOf("voice_where", "voice_gain")) vo.findPreference<Preference>(k)?.dependency = "voice_on"
-            whoPref?.dependency = "voice_on"
-        }
-        val snd = cat("Dźwięk", "snd")
-        if (!coach) snd.sw("voice_ok", "Pozwól nagrywać mój głos w filmach trenera", "Nagrywa się tylko wtedy, gdy masz włączony mikrofon.", true)
-        snd.list("mic_gain", "Wzmocnienie mikrofonu (Mic Gain)", arrayOf("0,5×", "0,75×", "1× (bez zmian)", "1,5×", "2×", "3×", "4× (może przesterowywać)"),
-            arrayOf("0.5", "0.75", "1", "1.5", "2", "3", "4"), "1")
-        snd.list("gain", "Głośność odbieranego głosu (wzmocnienie)", arrayOf("1× (bez wzmocnienia)", "2×", "3× (zalecane)", "4×", "6×", "8× (może przesterowywać)"), arrayOf("1", "2", "3", "4", "6", "8"), "3")
-        if (coach) {
-            snd.sw("coach_noise", "Redukcja szumów w rozmowie", "Dotyczy tego, co słyszą zawodnicy. Dźwięk filmu ustawiasz wyżej.", false)
-            snd.sw("rec_raw", "Nagranie bez redukcji szumów systemu", "Mikrofon bez filtrów telefonu – sygnał startu nie jest tłumiony. Działa po ponownym rozpoczęciu sesji. Używaj w słuchawkach (bez głośnika), żeby nie było echa.", false)
-            snd.sw("coach_wind", "Filtr niskich tonów (wiatr)", "Tłumi dudnienie wiatru i silnika.", true)
-            snd.sw("crosstalk", "Zawodnicy słyszą się nawzajem", "Każdy zawodnik łączy się z każdym – działa też z zawodnikami na stronie (iPhone).", true)
-        } else {
-            snd.sw("ath_noise", "Redukcja szumów", null, true)
-            snd.sw("ath_wind", "Filtr niskich tonów (wiatr)", "Tłumi dudnienie wiatru.", true)
-        }
-        snd.action("Próba dźwięku", if (coach) "20 s nagrania ze słuchawek i z mikrofonu telefonu naraz. Pokaże, czy telefon może łapać gwizdek i pikanie własnym mikrofonem." else "20 s nagrania z wyciszaniem szumów i bez. Pokaże, ile telefon wycisza sam.") { activity?.let { MicTest.ask(it, coach) } }
+    private fun row(lead: View, t: String, sub: () -> String, inset: Int, minH: Int, tc: Int = TXT, vis: (() -> Boolean)? = null, f: () -> Unit) = frame(lead, t, tc, listOf(MUT to sub), null, inset, minH, null, vis).tap(f)
+    private fun chevron() = ImageView(this).apply { setImageResource(R.drawable.ic_chevron); imageTintList = ColorStateList.valueOf(0xFF7F8E98.toInt()); layoutParams = LinearLayout.LayoutParams(dp(18), dp(18)) }
 
-        if (coach) {
-            val nt = cat("Notatki głosowe", "snd")
-            nt.list("note_what", "Domyślnie zapisuj", arrayOf("Tekst", "Nagranie", "Tekst i nagranie"), arrayOf(NoteStore.TEXT, NoteStore.AUDIO, NoteStore.BOTH), NoteStore.TEXT)
-            nt.list("note_dest", "Domyślne miejsce", arrayOf("W Obsidianie", "Na telefonie (Dokumenty/TrenerNaWodzie/Notatki)", "Na telefonie i w Obsidianie"), arrayOf(NoteStore.OBSIDIAN, NoteStore.PHONE, NoteStore.ALL), NoteStore.OBSIDIAN)
-            treePref = nt.action("Folder w Obsidianie", "—") { try { pickTree.launch(null) } catch (_: Exception) { Notifier.toast("Telefon nie ma okna wyboru folderu") } }
-            modelPref = nt.action("Rozpoznawanie mowy w telefonie", "—") { modelClick() }
-            queuePref = nt.action("Kolejka notatek", "—") { queueDialog() }
-            nt.edit("openai_key", "Klucz OpenAI (opcjonalnie)", "").apply {
-                setOnBindEditTextListener { it.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD }
-                summaryProvider = Preference.SummaryProvider<EditTextPreference> { p ->
-                    if (p.text.isNullOrBlank()) "Brak. Klucz jest używany tylko, dopóki model w telefonie nie jest pobrany." else "Ustawiony – używany tylko, dopóki model w telefonie nie jest pobrany (wymaga internetu)."
+    /** Otwiera inny ekran, okno albo coś uruchamia. */
+    private fun nav(t: String, v: (() -> String?)? = null, d: String? = null, on: (() -> Boolean)? = null, vis: (() -> Boolean)? = null, f: () -> Unit) =
+        frame(null, t, TXT, listOfNotNull(v?.let { ACCENT to it }, d?.let { MUT to { it } }), chevron(), 18, 64, on, vis).tap { Haptic.tick(); f() }
+
+    private fun sw(k: String, t: String, d: String?, def: Boolean, on: (() -> Boolean)? = null) {
+        val g = Toggle(this).apply { layoutParams = LinearLayout.LayoutParams(dp(52), dp(30)) }
+        val get = { Prefs.sp.getBoolean(k, def) }
+        val r = frame(null, t, TXT, listOfNotNull(d?.let { MUT to { it } }), g, 18, 64, on, null)
+        r.tap { val n = !get(); Prefs.sp.edit().putBoolean(k, n).apply(); if (n) Haptic.on() else Haptic.off(); update() }
+        r.accessibilityDelegate = object : View.AccessibilityDelegate() {
+            override fun onInitializeAccessibilityNodeInfo(v: View, i: AccessibilityNodeInfo) { super.onInitializeAccessibilityNodeInfo(v, i); i.className = "android.widget.Switch"; i.isCheckable = true; @Suppress("DEPRECATION") i.isChecked = get() }
+        }
+        r.contentDescription = t + (d?.let { ". $it" } ?: "")
+        ups.add { g.set(get()) }
+    }
+
+    /** Wybór z listy; [o] – wartość i nazwa. */
+    private fun list(t: String, o: () -> List<Pair<String, String>>, get: () -> String, set: (String) -> Unit, d: (() -> String?)? = null, on: (() -> Boolean)? = null) =
+        frame(null, t, TXT, listOfNotNull(ACCENT to { val v = get(); o().firstOrNull { it.first == v }?.second ?: v }, d?.let { MUT to it }), null, 18, 64, on, null).tap {
+            Haptic.tick(); val l = o()
+            MaterialAlertDialogBuilder(this).setTitle(t).setSingleChoiceItems(l.map { it.second }.toTypedArray(), l.indexOfFirst { it.first == get() }) { dlg, i -> Haptic.on(); set(l[i].first); dlg.dismiss(); update() }
+                .setNegativeButton("Anuluj", null).show()
+        }
+    private fun list(k: String, t: String, def: String, vararg o: Pair<String, String>, d: String? = null, on: (() -> Boolean)? = null) =
+        list(t, { o.toList() }, { Prefs.sp.getString(k, def) ?: def }, { Prefs.sp.edit().putString(k, it).apply() }, d?.let { s -> { s } }, on)
+
+    private fun input(t: String, now: String, hint: String, type: Int, ok: (String) -> String?) {
+        val e = EditText(this).apply { setText(now); this.hint = hint; inputType = type; setTextColor(col(R.color.txt)); setHintTextColor(col(R.color.mut)); setSelection(text.length) }
+        val w = FrameLayout(this).apply { setPadding(dp(22), dp(8), dp(22), 0); addView(e) }
+        val dlg = MaterialAlertDialogBuilder(this).setTitle(t).setView(w).setPositiveButton("Zapisz", null).setNegativeButton("Anuluj", null).create()
+        // zła wartość nie zamyka okna
+        dlg.setOnShowListener { dlg.getButton(android.content.DialogInterface.BUTTON_POSITIVE).setOnClickListener { val err = ok(e.text.toString().trim()); if (err == null) { dlg.dismiss(); update() } else e.error = err } }
+        dlg.show()
+    }
+
+    /** Przełącznik rysowany w kolorze akcentu. */
+    private class Toggle(c: Context) : View(c) {
+        private val p = Paint(Paint.ANTI_ALIAS_FLAG); private var x = -1f; private var on = false; private var an: ValueAnimator? = null
+        init { importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO }
+        fun set(v: Boolean) {
+            val to = if (v) 1f else 0f
+            if (x < 0) { on = v; x = to; invalidate(); return }
+            if (v == on) return
+            on = v; an?.cancel(); an = ValueAnimator.ofFloat(x, to).apply { duration = 180; addUpdateListener { x = it.animatedValue as Float; invalidate() }; start() }
+        }
+        private fun mix(a: Int, b: Int) = androidx.core.graphics.ColorUtils.blendARGB(a, b, x.coerceIn(0f, 1f))
+        override fun onDraw(c: Canvas) {
+            val h = height.toFloat(); val r = h / 2; val k = h * 11 / 30
+            p.color = mix(0xFF42525D.toInt(), ACCENT); c.drawRoundRect(0f, 0f, width.toFloat(), h, r, r, p)
+            p.color = mix(Color.WHITE, INK); c.drawCircle(r + (width - h) * x.coerceIn(0f, 1f), r, k, p)
+        }
+    }
+
+    // ================================================================ działy
+    private fun str(k: String, d: String) = Prefs.sp.getString(k, d) ?: d
+    private val acts = listOf("mute_all" to "Wycisz wszystko (wysyłanie i odbiór)", "mute_mic" to "Wycisz mikrofon", "ptt" to "Push-to-talk")
+    private val coachActs = listOf("record" to "Nagrywanie start / stop", "note" to "Notatka głosowa start / stop", "mute_everyone" to "Ponton: wycisz wszystkich")
+
+    private fun coachPages() = listOf(
+        listOf(
+            Page("rec", R.drawable.ic_video, 0xFFD4707C.toInt(), "Obraz", "Jakość, klatki, proporcje, czas GPS", "Filmy są w Galerii: Filmy / TrenerNaWodzie. 8K nagrywa tylko aparat Samsunga, ta aplikacja najwyżej 4K.") {
+                tile {
+                    list("quality", "Jakość nagrania", "FHD", "HD" to "HD 720p, ok. 45 MB/min", "FHD" to "Full HD 1080p, ok. 105 MB/min", "UHD" to "4K, ok. 300 MB/min")
+                    list("Klatki na sekundę", { (CamRec.fpsChoices() + Prefs.fps).filter { it > 0 }.distinct().sorted().let { l -> listOf("0" to "Automatycznie (zwykle 30)") + l.map { "$it" to "$it kl./s" + if (it > 30) " (większy plik, telefon szybciej się grzeje)" else "" } } },
+                        { "${Prefs.fps}" }, { Prefs.sp.edit().putString("fps", it).apply() })
+                    list("aspect", "Proporcje obrazu", "16:9", "4:3" to "4:3", "16:9" to "16:9 (panoramiczne)")
                 }
-            }
-        }
-
-        val net = cat("Połączenie", "net")
-        if (coach) {
-            net.list("kbps", "Jakość rozmowy (dla wszystkich)", arrayOf("Oszczędna – 16 kb/s (słaby zasięg)", "Standardowa – 32 kb/s", "Wysoka – 64 kb/s"), arrayOf("16", "32", "64"), "32")
-        }
-        dataPref = net.action("Dane w tej sesji", "—") {}
-        if (coach) {
-            net.edit("turn_url", "Adres danych TURN (opcjonalnie)", "")
-            net.edit("web_url", "Adres strony (do zaproszeń)", BuildConfig.WEB_URL)
-        }
-
-        val notif = cat("Powiadomienia o dołączeniu i rozłączeniu", "net")
-        notif.sw("n_sound", "Sygnał dźwiękowy", null, true)
-        notif.sw("n_text", "Komunikat na ekranie", null, true)
-        notif.sw("n_voice", "Komunikat głosowy", "Np. „Ola – utracono połączenie”.", false)
-
-        val sb = cat("Czuwanie w tle (poza sesją)", "net")
-        sb.sw("standby_coach", "Powiadamiaj, gdy ktoś łączy się z moim pokojem",
-            "Działa dla zapisanych pokoi, gdy nie prowadzisz sesji. Dotknięcie powiadomienia rozpoczyna sesję.", true)
-        sb.sw("standby_ath", "Pozwól trenerowi do mnie dzwonić",
-            "Trener może wywołać Cię z listy osób, które były w jego pokoju (tylko aplikacja Android).", true)
-        sb.action("Czas czuwania", "Czuwanie wyłącza się samo 2 godziny po zakończeniu ostatniej sesji, żeby nie zużywać baterii. Wcześniej możesz je zatrzymać przez „Zamknij aplikację”.") {}
-
-        val appCat = cat("Aplikacja", "app")
-        appCat.action("Praca w tle bez ograniczeń baterii", "Zalecane – system nie zamknie sesji") { requireContext().askBatteryOnce(force = true) }
-        updPref = appCat.action("Wersja ${BuildConfig.VERSION_NAME}", "Dotknij, aby sprawdzić aktualizację") { checkUpdate() }
-        appCat.action("Aktualizacja zachowuje dane", "Pokoje, ustawienia i nagrania zostają. Trwająca sesja wznawia się jednym dotknięciem po instalacji.") {}
-        appCat.action("Zamknij aplikację", "Kończy sesję, wyłącza działanie w tle i powiadomienie – do następnego otwarcia aplikacji") {
-            activity?.let { AppExit.confirm(it) }
-        }
-        if (Engine.role != Engine.Role.NONE) {
-            appCat.action("Zakończ sesję", "Rozłącza wszystkich i zatrzymuje nagrywanie") {
-                SessionService.endSession(requireContext()); activity?.finish()
-            }
-        }
-        cat("Diagnostyka", "dev").action("Zużycie procesora i połączenia", "Które części aplikacji pracują najwięcej oraz dziennik zerwań połączeń z zawodnikami") { showCpu() }
-        if (sec == null) {
-            // ekran główny: lista działów, każdy otwiera się osobno
-            for ((c, _) in cats) screen.removePreference(c)
-            val top = PreferenceCategory(ctx).apply { isIconSpaceReserved = false }.also { screen.addPreference(it) }
-            for ((id, t, sum) in SECTIONS) {
-                if (cats.none { it.second == id }) continue
-                top.addPreference(Preference(ctx).apply {
-                    title = t; summary = if (coach) sum else when (id) { "look" -> "Kolor akcentu, wibracje, blokada ekranu"; "snd" -> "Mikrofon, głośność, redukcja szumów"; else -> sum }; isIconSpaceReserved = false
-                    setOnPreferenceClickListener {
-                        parentFragmentManager.beginTransaction()
-                            .replace(android.R.id.content, SettingsFragment().apply { arguments = Bundle().apply { putString("sec", id) } })
-                            .addToBackStack(null).commit()
-                        true
+                tile("Czas na filmie") {
+                    sw("watermark", "Czas GPS i odliczanie na obrazie", "Do synchronizacji z GPX.", true)
+                    sw("mp4_time", "Czas zapisany w pliku MP4", "GPX-analyzer potrzebuje wtedy tylko filmu.", true)
+                }
+            },
+            Page("stab", R.drawable.ic_stab, 0xFFC4907A.toInt(), "Stabilizacja i kadr", "Tryb, bujanie, trzymanie zawodnika") {
+                tile {
+                    list("Stabilizacja obrazu", { listOfNotNull("off" to "Wyłączona", if (CamRec.eisSupported || Prefs.stabChoice == "eis") "eis" to "EIS" else null, "super" to "SUPER", "superh" to "SUPER+H", "horizon" to "HORYZONT") },
+                        { Prefs.stabChoice }, { Prefs.stabChoice = it }, { when (Prefs.stabChoice) {
+                            "eis" -> "Elektroniczna, systemu telefonu."; "super" -> "Tłumi drgania i kołysanie."; "superh" -> "SUPER i poziomy horyzont."
+                            "horizon" -> "SUPER+H, a horyzont stoi też na stałej wysokości."; else -> "Tylko optyczna, w obiektywie." } })
+                    list("stab_stand", "Kiedy kadr się przesuwa", "5", "3" to "Szybciej (średnia z 3 s)", "5" to "Normalnie (średnia z 5 s)", "8" to "Później (średnia z 8 s)", "0" to "Od razu za telefonem", d = "W trybach SUPER. Przy bujaniu kadr stoi.")
+                }
+                tile("Trzymanie zawodnika") {
+                    val on = { Prefs.follow }
+                    sw("follow", "Trzymaj zawodnika po dotknięciu", "W trakcie nagrania, w trybach SUPER.", true)
+                    list("follow_speed", "Jak szybko kadr nadąża", "0.45", "0.25" to "Spokojnie", "0.45" to "Normalnie", "0.9" to "Szybko", on = on)
+                    list("follow_vert", "Ruch w pionie", "0.36", "0.36" to "Prowadzę sam, zawodnik nie wyjdzie poza krawędź", "0" to "Zawodnik na środku także w pionie", "9" to "Prowadzę całkiem sam", on = on)
+                    list("follow_lost", "Gdy zawodnik zniknie, szukaj przez", "3", "2" to "2 sekundy", "3" to "3 sekundy", "5" to "5 sekund", "10" to "10 sekund", on = on)
+                    sw("follow_arrows", "Strzałki przy ramce", "Podpowiadają, w którą stronę obrócić telefon.", true, on)
+                }
+            },
+            Page("film", R.drawable.ic_noise, 0xFFBE88AB.toInt(), "Dźwięk filmu", "Wiatr, głos zawodników, odsłuch") {
+                tile("Wiatr") {
+                    list("film_wind", "Wycisz wiatr w filmie", "strong", "strong" to "Mocno", "light" to "Łagodnie", "none" to "Wcale")
+                    sw("film_signals", "Zostaw gwizdek, trąbkę i pikanie", null, true)
+                    nav("Dźwięk nagrań", d = "Odsłuch obu wersji z ostatnich 2 dni.") { startActivity(Intent(this, SoundActivity::class.java)) }
+                    nav("Plik do wyciszania", { FilmSound.status() }, vis = { !FilmSound.ready }) { FilmSound.fetch() }
+                }
+                tile("Głos zawodników") {
+                    val on = { Prefs.voiceOn }
+                    sw("voice_on", "Dodawaj głos zawodników", "Także nagrany bez zasięgu. Potrzebna aplikacja na Androida.", true)
+                    nav("Czyj głos", { people().let { p -> val off = p.filter { it.first in Prefs.voiceOff }; if (off.isEmpty()) "Wszyscy" else if (off.size == p.size) "Nikt z listy" else "Wszyscy oprócz: " + off.joinToString(", ") { it.second } } }, on = on) { whoDialog() }
+                    list("voice_where", "Gdzie go zapisać", "mix", "mix" to "W dźwięku filmu", "file" to "Osobny plik (Dokumenty/TrenerNaWodzie/Głosy)", "both" to "W filmie i w osobnym pliku", on = on)
+                    list("voice_gain", "Głośność zawodników", "1", "0.6" to "Ciszej ode mnie", "1" to "Równo ze mną", "1.7" to "Głośniej ode mnie", on = on)
+                }
+                tile("Mikrofon i synchronizacja") {
+                    sw("rec_raw", "Nagranie bez filtrów telefonu", "Nie tłumi sygnału startu. Tylko w słuchawkach, od następnej sesji.", false)
+                    nav("Przesunięcie dźwięku", { "${Prefs.audioOffsetMs} ms" }, "Plus: później, minus: wcześniej. Sprawdź klaśnięciem w kadrze.") {
+                        input("Przesunięcie dźwięku (ms)", "${Prefs.audioOffsetMs}", "0", InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_SIGNED) { s ->
+                            val v = s.ifEmpty { "0" }.toLongOrNull(); if (v == null || v !in -5000L..5000L) "Od −5000 do 5000" else { Prefs.sp.edit().putString("audio_offset", "$v").apply(); null } }
                     }
-                })
-            }
-            if (Engine.role != Engine.Role.NONE) top.action("Zakończ sesję", "Rozłącza wszystkich i zatrzymuje nagrywanie") {
-                SessionService.endSession(requireContext()); activity?.finish()
-            }
-            top.action("Wersja ${BuildConfig.VERSION_NAME}", "Sprawdzanie aktualizacji – w dziale Aplikacja") {}
-        } else {
-            for ((c, id) in cats) if (id != sec) screen.removePreference(c)
+                    nav("Próba dźwięku", d = "20 s ze słuchawek i z telefonu naraz.") { MicTest.ask(this, true) }
+                }
+            },
+            Page("warn", R.drawable.ic_alert, 0xFFCFA965.toInt(), "Zapas i ostrzeżenia", "Ile jeszcze nagram, przegrzanie") {
+                tile {
+                    sw("budget_show", "Pokazuj, ile jeszcze nagram", "Minuty pod nazwą pokoju, według miejsca i baterii.", true)
+                    list("budget_warn", "Ostrzegaj o małym zapasie", "10", "10" to "Przy 10 i 3 minutach", "3" to "Tylko przy 3 minutach", "0" to "Nigdy")
+                    sw("heat_warn", "Ostrzegaj o przegrzaniu telefonu", null, true)
+                    list("mic_warn", "Ostrzegaj, gdy mikrofon milczy", "10", "5" to "Po 5 s", "10" to "Po 10 s", "30" to "Po 30 s", "0" to "Nigdy", d = "Np. gdy rozładują się słuchawki.")
+                    sw("warn_voice", "Ostrzeżenia także głosem", null, true)
+                }
+            }),
+        listOf(
+            Page("talk", R.drawable.ic_chat, 0xFF94AE97.toInt(), "Rozmowa", "Tryb, głośność, redukcja szumów") {
+                tile {
+                    talkMode()
+                    sw("crosstalk", "Zawodnicy słyszą się nawzajem", "Działa też z zawodnikami na iPhonie.", true)
+                    sw("coach_noise", "Redukcja szumów w rozmowie", "Dotyczy tego, co słyszą zawodnicy.", false)
+                }
+                volumes()
+            },
+            Page("keys", R.drawable.ic_headset, 0xFF74B0A7.toInt(), "Przyciski i słuchawki", "Głośność + i −, środkowy przycisk", KEYS) {
+                tile {
+                    val a = (listOf("volume" to "Zwykła głośność") + acts + coachActs).toTypedArray()
+                    list("vol_up", "Przycisk głośności +", "mute_all", *a); list("vol_down", "Przycisk głośności −", "record", *a)
+                    list("headset_action", "Środkowy przycisk słuchawek", "mute_all", *(acts + coachActs + ("none" to "Nic (tylko przywróć dźwięk)")).toTypedArray())
+                }
+            },
+            Page("net", R.drawable.ic_net, 0xFF74A5C6.toInt(), "Połączenie", "Jakość rozmowy, dane, serwer TURN") {
+                tile {
+                    list("kbps", "Jakość rozmowy dla wszystkich", "32", "16" to "Oszczędna, 16 kb/s (słaby zasięg)", "32" to "Standardowa, 32 kb/s", "64" to "Wysoka, 64 kb/s")
+                    fun mb(n: Long) = fmtBytes(n).replace('.', ',')
+                    val live = { Engine.role != Engine.Role.NONE }; val sum = { Engine.bytesSent + Engine.bytesRecv }
+                    frame(null, "Dane w tej sesji", TXT, listOf(0xFFE3E9EC.toInt() to { if (live()) "Wysłane ${mb(Engine.bytesSent)}, odebrane ${mb(Engine.bytesRecv)}" else "Brak aktywnej sesji" },
+                        MUT to { if (live() && Engine.sessionStart > 0) "Razem ${mb(sum())}, czyli ${mb((sum() / maxOf(1.0, (System.currentTimeMillis() - Engine.sessionStart) / 60000.0)).toLong())} na minutę." else null }), null, 18, 64, null, null)
+                    nav("Adres danych TURN", { Prefs.turnUrl.ifEmpty { "Nie ustawiono" } }, "Twój serwer, gdy zwykłe połączenie się nie udaje.") {
+                        input("Adres danych TURN", Prefs.turnUrl, "https://…", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI) { s ->
+                            if (s.isNotEmpty() && !s.startsWith("https://") && !s.startsWith("http://")) "Adres zaczyna się od https://" else { Prefs.sp.edit().putString("turn_url", s).apply(); null } }
+                    }
+                }
+            },
+            notif("standby_coach", "Powiadom, gdy ktoś wchodzi do pokoju", "Kto dołącza i znika, czas po sesji")),
+        listOf(
+            Page("notes", R.drawable.ic_note, 0xFFA68ED0.toInt(), "Notatki głosowe", "Tekst i nagranie, Obsidian") {
+                tile {
+                    list("note_what", "Domyślnie zapisuj", NoteStore.TEXT, NoteStore.TEXT to "Tekst", NoteStore.AUDIO to "Nagranie", NoteStore.BOTH to "Tekst i nagranie")
+                    list("note_dest", "Domyślne miejsce", NoteStore.OBSIDIAN, NoteStore.OBSIDIAN to "W Obsidianie", NoteStore.PHONE to "Na telefonie (Dokumenty/TrenerNaWodzie/Notatki)", NoteStore.ALL to "Na telefonie i w Obsidianie")
+                    nav("Folder w Obsidianie", { NoteStore.treeLabel().ifEmpty { "Nie wybrano. Wskaż folder na notatki z wody." } }) { try { pickTree.launch(null) } catch (_: Exception) { Notifier.toast("Telefon nie ma okna wyboru folderu") } }
+                    nav("Rozpoznawanie mowy w telefonie", { Parakeet.status() }) { modelClick() }
+                    nav("Kolejka notatek", { "Czeka: ${NoteStore.list.size}. Dotknij, aby zobaczyć powód." }, vis = { NoteStore.list.isNotEmpty() }) { queueDialog() }
+                }
+            }),
+        listOf(
+            Page("look", R.drawable.ic_palette, 0xFFC9C2B8.toInt(), "Wygląd i dotyk", "Przyciski na dole, kolor, wibracje") {
+                tile {
+                    nav("Przyciski na dole ekranu", { Prefs.dock.joinToString(", ") { DockItem.of(it).label } }) { startActivity(Intent(this, DockActivity::class.java)) }
+                    colors(); haptics()
+                    sw("share_btn", "Udostępnianie na ekranie startowym", "Przycisk „Udostępnij dzisiejsze nagrania”.", true)
+                }
+            },
+            app(true)))
+
+    private fun athletePages() = listOf(
+        listOf(
+            Page("talk", R.drawable.ic_chat, 0xFF94AE97.toInt(), "Rozmowa", "Tryb, głośność, szum, głos w filmach") {
+                tile {
+                    talkMode()
+                    sw("ath_noise", "Redukcja szumów", null, true)
+                    sw("voice_ok", "Pozwól nagrywać mój głos w filmach trenera", "Tylko gdy masz włączony mikrofon.", true)
+                }
+                volumes()
+                tile { nav("Próba dźwięku", d = "20 s nagrania z wyciszaniem szumów i bez.") { MicTest.ask(this, false) } }
+            },
+            Page("keys", R.drawable.ic_headset, 0xFF74B0A7.toInt(), "Przyciski i słuchawki", "Głośność + i −, środkowy przycisk", KEYS) {
+                tile {
+                    val a = (listOf("volume" to "Zwykła głośność") + acts).toTypedArray()
+                    list("ath_vol_up", "Przycisk głośności +", "volume", *a); list("ath_vol_down", "Przycisk głośności −", "volume", *a)
+                    list("Środkowy przycisk słuchawek", { acts + ("none" to "Nic (tylko przywróć dźwięk)") }, { Prefs.headsetAction.let { h -> if (h == "none" || h in Prefs.ATH_ACTS) h else "mute_all" } }, { Prefs.sp.edit().putString("headset_action", it).apply() })
+                }
+            },
+            notif("standby_ath", "Pozwól trenerowi do mnie dzwonić", "Kto dołącza i znika, telefon od trenera")),
+        listOf(
+            Page("lock", R.drawable.ic_lock, 0xFFC4907A.toInt(), "Blokada ekranu", "Po ilu sekundach, koło, boczny klawisz", "Aby odblokować, dotknij i zakręć kołem. W trybie push-to-talk blokada nie działa.") {
+                tile {
+                    val on = { Prefs.athLock > 0 }
+                    list("ath_lock", "Blokuj ekran", "10", "5" to "Po 5 s", "10" to "Po 10 s", "30" to "Po 30 s", "60" to "Po 1 minucie", "0" to "Nigdy", d = "Ekran gaśnie i nie reaguje na przypadkowe dotknięcia.")
+                    sw("ath_lock_key", "Koło zamiast blokady telefonu", "Boczny klawisz pokazuje od razu koło, bez kodu i odcisku palca.", true, on)
+                    list("ath_lock_turn", "Obrót koła", "290", "170" to "Pół obrotu (łatwiej w rękawiczkach)", "290" to "Prawie cały obrót", on = on)
+                }
+            },
+            Page("look", R.drawable.ic_palette, 0xFFC9C2B8.toInt(), "Wygląd i dotyk", "Kolor, wibracje") { tile { colors(); haptics() } }),
+        listOf(app(false)))
+
+    private fun talkMode() = list("talk_mode", "Tryb rozmowy", "open", "open" to "Rozmowa ciągła", "ptt" to "Push-to-talk (naciśnij, aby mówić)")
+    private fun haptics() = sw("haptics", "Wibracje przycisków", "Inne przy włączaniu i wyłączaniu.", true)
+    private fun volumes() = tile("Głośność") {
+        list("gain", "Głośność odbieranego głosu", "3", "1" to "1× (bez wzmocnienia)", "2" to "2×", "3" to "3× (zalecane)", "4" to "4×", "6" to "6×", "8" to "8× (może przesterowywać)")
+        list("mic_gain", "Wzmocnienie mojego mikrofonu", "1", "0.5" to "0,5×", "0.75" to "0,75×", "1" to "1× (bez zmian)", "1.5" to "1,5×", "2" to "2×", "3" to "3×", "4" to "4× (może przesterowywać)")
+    }
+    private fun notif(key: String, t: String, sub: String) = Page("notif", R.drawable.ic_bell, 0xFF939FD1.toInt(), "Powiadomienia i czuwanie", sub) {
+        tile("Gdy ktoś dołącza albo traci połączenie") {
+            sw("n_sound", "Sygnał dźwiękowy", null, true); sw("n_text", "Komunikat na ekranie", null, true); sw("n_voice", "Komunikat głosowy", "Np. „Ola – utracono połączenie”.", false)
         }
-        refreshDynamic()
+        tile("Po sesji") { sw(key, t, "Przez 2 godziny od końca sesji, potem czuwanie wyłącza się samo.", true) }
+    }
+    private fun app(coach: Boolean) = Page("app", R.drawable.ic_sail, 0xFF9DB0BC.toInt(), "Aplikacja", "Wersja ${BuildConfig.VERSION_NAME}, bateria, diagnostyka") {
+        tile {
+            nav("Wersja ${BuildConfig.VERSION_NAME}", { updText ?: Updater.available?.let { "Dostępna wersja ${it.version}" } }, "Dotknij, aby sprawdzić aktualizację.") { checkUpdate() }
+            nav("Praca w tle bez ograniczeń baterii", { if (getSystemService(android.os.PowerManager::class.java).isIgnoringBatteryOptimizations(packageName)) "Włączona" else "Wyłączona. Dotknij, aby włączyć." }) { askBatteryOnce(force = true) }
+        }
+        tile("Gdy coś nie działa") {
+            if (coach) sw("stab_log", "Zapisuj dane stabilizacji", "Plik z czujników obok filmu, do analizy.", false)
+            nav("Zużycie procesora i połączenia", d = "Co pracuje najwięcej i kiedy zrywało łączność.") { showCpu() }
+        }
+        tile { nav("Zamknij aplikację", d = "Kończy sesję i działanie w tle.") { AppExit.confirm(this) } }
+    }
+
+    // ---------------- kolor akcentu ----------------
+    private val palette = listOf("#D4707C" to "Malinowy", "#94AE97" to "Szałwia", "#C4907A" to "Terakota", "#C9C2B8" to "Ciepła szarość", "#F1E65C" to "Żółty")
+    private fun colors() {
+        val cur = { str("accent", "#D4707C") }; val own = { str("accent_own", "").trim().uppercase().takeIf { HEX.matches(it) } }
+        val body = frame(null, "Kolor akcentu", TXT, listOf(ACCENT to { palette.firstOrNull { it.first == cur() }?.second ?: "Własny ${own() ?: ""}" }), null, 18, 64, null, null)
+        val r = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(12), 0, dp(12), dp(12)) }
+        for ((v, n) in palette + ("own" to "Własny kolor")) {
+            val c = if (v == "own") own() else v; val sel = cur() == v
+            val cell = FrameLayout(this).apply {
+                addView(FrameLayout(context).apply {
+                    if (sel) background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setStroke(dp(2), TXT) }
+                    addView((if (c == null) ImageView(context).apply { setImageResource(R.drawable.ic_plus); imageTintList = ColorStateList.valueOf(TXT); setPadding(dp(8), dp(8), dp(8), dp(8)) } else View(context)).apply {
+                        background = GradientDrawable().apply { shape = GradientDrawable.OVAL; if (c != null) setColor(Color.parseColor(c)) else setStroke(dp(2), 0xFF7F8E98.toInt(), dp(4).toFloat(), dp(3).toFloat()) }
+                    }, FrameLayout.LayoutParams(dp(32), dp(32), Gravity.CENTER))
+                }, FrameLayout.LayoutParams(dp(44), dp(44), Gravity.CENTER))
+                contentDescription = n + if (sel) ", wybrany" else ""
+                setOnClickListener { Haptic.on(); if (v != "own") Prefs.sp.edit().putString("accent", v).apply() else input("Własny kolor", own() ?: "#", "#D46E7A", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS) { s ->
+                    val h = if (s.startsWith("#")) s else "#$s"; if (!HEX.matches(h)) "Wpisz kolor w postaci #D46E7A" else { Prefs.sp.edit().putString("accent_own", h.uppercase()).putString("accent", "own").apply(); null } } }
+            }
+            r.addView(cell, LinearLayout.LayoutParams(0, dp(48), 1f))
+        }
+        (body.parent as LinearLayout).addView(r, lp())
+    }
+
+    // ================================================================ okna
+    private fun checkUpdate() {
+        Updater.available?.let { showUpdateDialog(it); return }
+        updText = "Sprawdzam…"; update()
+        Updater.check { rel, err ->
+            if (isFinishing || isDestroyed) return@check
+            updText = when { err != null -> "Nie udało się sprawdzić ($err)"; rel == null -> "Masz najnowszą"; else -> null }
+            update(); if (rel != null) showUpdateDialog(rel)
+        }
     }
 
     private fun showCpu() {
-        val ctx = requireContext()
         val txt = CpuDiag.report()
-        com.google.android.material.dialog.MaterialAlertDialogBuilder(ctx)
-            .setTitle("Zużycie procesora")
+        MaterialAlertDialogBuilder(this).setTitle("Zużycie procesora")
             .setMessage(txt + "\nZrób zrzut ekranu albo skopiuj i wyślij. „Zeruj” zaczyna liczenie od teraz – zrób to na początku sesji.")
             .setPositiveButton("Kopiuj") { _, _ ->
-                ctx.getSystemService(android.content.ClipboardManager::class.java).setPrimaryClip(android.content.ClipData.newPlainText("cpu", txt))
-                Notifier.toast("Skopiowano")
+                getSystemService(android.content.ClipboardManager::class.java).setPrimaryClip(android.content.ClipData.newPlainText("cpu", txt)); Notifier.toast("Skopiowano")
             }
             .setNeutralButton("Zeruj") { _, _ -> CpuDiag.reset(); Notifier.toast("Liczenie od teraz") }
             .setNegativeButton("Zamknij", null).show()
-    }
-
-    private fun checkUpdate() {
-        updPref?.summary = "Sprawdzam…"
-        Updater.check { rel, err ->
-            when {
-                err != null -> updPref?.summary = "Nie udało się sprawdzić ($err)"
-                rel == null -> updPref?.summary = "Masz najnowszą wersję"
-                else -> {
-                    updPref?.summary = "Dostępna wersja ${rel.version} – dotknij, aby zainstalować"
-                    updPref?.setOnPreferenceClickListener { activity?.showUpdateDialog(rel); true }
-                    activity?.showUpdateDialog(rel)
-                }
-            }
-        }
-    }
-
-    private fun refreshNotes() {
-        treePref?.summary = NoteStore.treeLabel().ifEmpty { "Nie wybrano. Wskaż w magazynie Obsidiana folder na notatki z wody (np. „Notatki z wody”)." }
-        modelPref?.summary = Parakeet.status()
-        windPref?.summary = FilmSound.status()
-        whoPref?.summary = people().let { p -> val off = p.filter { it.first in Prefs.voiceOff }; if (off.isEmpty()) "Wszyscy" else if (off.size == p.size && p.isNotEmpty()) "Nikt z listy" else "Wszyscy oprócz: " + off.joinToString(", ") { it.second } }
-        dockPref?.summary = Prefs.dock.joinToString(", ") { DockItem.of(it).label }
-        val q = NoteStore.list
-        queuePref?.summary = if (q.isEmpty()) "Pusta – wszystkie notatki są zapisane." else "Czeka: ${q.size}. Dotknij, aby zobaczyć powód."
     }
 
     /** Zawodnicy z aplikacją: połączeni teraz i ci, którzy byli już w tym pokoju. */
     private fun people(): List<Pair<String, String>> = (Engine.athletesView.filter { it.app && !it.coach }.map { it.cid to it.name } +
         Prefs.history(Prefs.currentRoom().code).filter { it.app && !it.name.startsWith("Trener ") }.map { it.cid to it.name }).distinctBy { it.first }
     private fun whoDialog() {
-        val a = activity ?: return; val p = people()
+        val p = people()
         if (p.isEmpty()) { Notifier.toast("W tym pokoju nie było jeszcze zawodnika z aplikacją. Każdy nowy będzie nagrywany."); return }
         val on = BooleanArray(p.size) { p[it].first !in Prefs.voiceOff }
-        com.google.android.material.dialog.MaterialAlertDialogBuilder(a).setTitle("Czyj głos dodać do filmu")
+        MaterialAlertDialogBuilder(this).setTitle("Czyj głos dodać do filmu")
             .setMultiChoiceItems(p.map { it.second }.toTypedArray(), on) { _, i, c -> on[i] = c }
-            .setPositiveButton("Zapisz") { _, _ -> Prefs.voiceOff = Prefs.voiceOff - p.map { it.first }.toSet() + p.filterIndexed { i, _ -> !on[i] }.map { it.first }; refreshNotes() }
+            .setPositiveButton("Zapisz") { _, _ -> Prefs.voiceOff = Prefs.voiceOff - p.map { it.first }.toSet() + p.filterIndexed { i, _ -> !on[i] }.map { it.first }; update() }
             .setNegativeButton("Anuluj", null).show()
     }
 
     private fun modelClick() {
-        val a = activity ?: return
-        if (!Parakeet.ready) { Parakeet.askDownload(a); return }
-        com.google.android.material.dialog.MaterialAlertDialogBuilder(a).setTitle("Usunąć model rozpoznawania mowy?")
+        if (!Parakeet.ready) { Parakeet.askDownload(this); return }
+        MaterialAlertDialogBuilder(this).setTitle("Usunąć model rozpoznawania mowy?")
             .setMessage("Zwolni się ${fmtBytes(Parakeet.totalBytes)}. Tekst z notatek nie powstanie, dopóki nie pobierzesz go ponownie.")
-            .setPositiveButton("Usuń") { _, _ -> Parakeet.delete(); refreshNotes() }.setNegativeButton("Anuluj", null).show()
+            .setPositiveButton("Usuń") { _, _ -> Parakeet.delete(); update() }.setNegativeButton("Anuluj", null).show()
     }
 
     /** Notatki, które jeszcze nie trafiły na miejsce, z pełnym opisem błędu. */
     private fun queueDialog() {
-        val a = activity ?: return
         val q = NoteStore.list
         if (q.isEmpty()) return
         val txt = q.joinToString("\n\n") { n ->
             n.time("dd.MM HH:mm:ss") + " (${n.ms / 1000} s)\n" + (if (n.error.isNotEmpty()) n.error else if (!n.chosen) "czeka na wybór" else "czeka na swoją kolej (np. na koniec nagrywania filmu)") +
                 (n.text?.let { "\nTekst: $it" } ?: "")
         }
-        com.google.android.material.dialog.MaterialAlertDialogBuilder(a).setTitle("Kolejka notatek").setMessage(txt)
+        MaterialAlertDialogBuilder(this).setTitle("Kolejka notatek").setMessage(txt)
             .setPositiveButton("Spróbuj ponownie") { _, _ -> NoteStore.retryAll() }
             .setNeutralButton("Nagrania na telefon") { _, _ -> NoteStore.rescue() }
             .setNegativeButton("Zamknij", null).show()
     }
 
-    private fun refreshDynamic() {
-        val tot = Engine.bytesSent + Engine.bytesRecv
-        val mins = if (Engine.sessionStart > 0) maxOf(1.0, (System.currentTimeMillis() - Engine.sessionStart) / 60000.0) else 1.0
-        dataPref?.summary = if (Engine.role == Engine.Role.NONE) "Brak aktywnej sesji"
-            else "Wysłane ${fmtBytes(Engine.bytesSent)} · odebrane ${fmtBytes(Engine.bytesRecv)} · razem ${fmtBytes(tot)} (${fmtBytes((tot / mins).toLong())}/min)"
-        stabPref?.summary = when (Prefs.stabChoice) {
-            "eis" -> "EIS: elektroniczna stabilizacja systemu telefonu razem z optyczną."
-            "super" -> "SUPER: duży zapas kadru i korekta z żyroskopu, w nagraniu z wyprzedzeniem do 0,5 s."
-            "superh" -> "SUPER+H: jak SUPER, a horyzont zawsze poziomo."
-            "horizon" -> "HORYZONT: jak SUPER+H, a horyzont stoi też na stałej wysokości. Kadr idzie w górę lub w dół dopiero, gdy wyraźnie przechylisz telefon."
-            else -> "Wyłączona: drgania tłumi tylko stabilizacja optyczna obiektywu, bez przycinania kadru."
-        }
-    }
-
-    override fun onResume() {
-        super.onResume()
-        val sec = arguments?.getString("sec")
-        activity?.title = SECTIONS.firstOrNull { it.first == sec }?.second ?: "Ustawienia"
-        preferenceManager.sharedPreferences?.registerOnSharedPreferenceChangeListener(this)
-        Engine.addUi(ui)
-        mainHandler.post(notesTick)
-    }
-
-    override fun onPause() {
-        preferenceManager.sharedPreferences?.unregisterOnSharedPreferenceChangeListener(this)
-        Engine.removeUi(ui)
-        mainHandler.removeCallbacks(notesTick)
-        super.onPause()
-    }
-
+    // ================================================================ skutki zmian
     override fun onSharedPreferenceChanged(sp: SharedPreferences?, key: String?) {
-        key ?: return
-        when (key) {
-            "vol_up", "vol_down" -> { Controls.applyVolumeMode(); Engine.reportSettings() }
+        when (key ?: return) {
+            "vol_up", "vol_down", "ath_vol_up", "ath_vol_down" -> { Controls.applyVolumeMode(); Engine.reportSettings() }
             "headset_action" -> Engine.reportSettings()
-            "note_what", "note_dest", "obsidian_tree", "parakeet_dl", "film_signals", "dock", "noise_all", "voice_on", "voice_off", "voice_where", "voice_gain", "voice_ok" -> {}
             "film_wind" -> if (Prefs.filmWind != Wind.NONE) FilmSound.fetch()
-            "openai_key" -> NoteStore.kick()
-            "accent", "accent_own" -> {
-                if (Prefs.sp.getString("accent", "") == "own") {
-                    val c = (Prefs.sp.getString("accent_own", "") ?: "").trim()
-                    if (!Regex("#[0-9A-Fa-f]{6}").matches(c)) Notifier.toast("Wpisz własny kolor w postaci #D46E7A – do tego czasu jest malinowy")
-                }
-                activity?.recreate()
-            }
+            "accent", "accent_own" -> { mainHandler.removeCallbacks(recolor); mainHandler.post(recolor) }
             "follow" -> if (!Prefs.follow) CamRec.unfollow()
-            "follow_speed", "follow_vert", "follow_lost", "follow_arrows", "budget_show", "budget_warn", "heat_warn", "mic_warn", "warn_voice", "share_btn", "ath_lock_key", "ath_lock_turn" -> {}
             "rec_raw" -> Notifier.toast("Zmiana zadziała od następnej sesji")
-            "standby_coach", "standby_ath" -> StandbyService.ensure(requireContext())
-            "sport_inv_h", "sport_inv_v", "sport_inv_roll" -> {}
-            "quality", "fps", "stab_mode", "stab_hlock", "aspect", "watermark", "stab_smooth", "stab_stand", "stab_t_ms", "stab_rs", "stab_fscale", "stab_invert", "stab_rawcal" -> {
+            "standby_coach", "standby_ath" -> StandbyService.ensure(this)
+            "quality", "fps", "stab_mode", "stab_hlock", "aspect", "watermark", "stab_stand" -> {
                 if (key == "quality" || key == "fps") CamRec.resetFps()
                 mainHandler.removeCallbacks(camR); mainHandler.post(camR)       // zmiana trybu to czasem dwa ustawienia naraz – kamera startuje raz
             }
-            else -> Engine.onSettingChanged(key)
+            "coach_noise", "ath_noise", "kbps", "turn_url", "crosstalk", "talk_mode", "gain", "mic_gain" -> Engine.onSettingChanged(key)
         }
+        update()
+    }
+
+    private companion object {
+        val HEX = Regex("#[0-9A-Fa-f]{6}")
+        const val KEYS = "Działają też przy zgaszonym ekranie. Push-to-talk: przytrzymaj, aby mówić. W słuchawkach Bluetooth kliknij, aby zacząć, i jeszcze raz, aby skończyć."
     }
 }

@@ -16,9 +16,25 @@ object Prefs {
     fun init(ctx: Context) {
         sp = PreferenceManager.getDefaultSharedPreferences(ctx)
         if (!sp.contains("cid")) sp.edit().putString("cid", genCode(10)).apply()
-        if (!sp.contains("web_url")) sp.edit().putString("web_url", BuildConfig.WEB_URL).apply()
+        tidy()
         loadRooms()
     }
+
+    /** Porządki po starszych wersjach: znikają zapisane wartości usuniętych ustawień (w tym klucz OpenAI), a zawodnik dostaje własne przyciski głośności. */
+    private fun tidy() {
+        val ed = sp.edit(); var any = false
+        for (k in listOf("openai_key", "web_url", "coach_wind", "ath_wind", "stab_smooth", "stab_rawcal", "stab_t_ms", "stab_invert", "stab_rs", "stab_fscale",
+            "stab_offset", "sport_crop", "sport_inv_h", "sport_inv_v", "sport_inv_roll")) if (sp.contains(k)) { ed.remove(k); any = true }
+        if (!sp.getBoolean("vol_split", false)) {
+            // dotąd obie role miały wspólne ustawienie; na telefonie trenera zostaje ono trenerowi
+            val up = sp.getString("vol_up", null); val down = sp.getString("vol_down", null)
+            if (!sp.getBoolean("was_coach", false) && (up ?: "volume") in ATH_ACTS && (down ?: "volume") in ATH_ACTS) { up?.let { ed.putString("ath_vol_up", it) }; down?.let { ed.putString("ath_vol_down", it) } }
+            ed.putBoolean("vol_split", true); any = true
+        }
+        if (any) ed.apply()
+    }
+    /** Funkcje przycisków dostępne u zawodnika. */
+    val ATH_ACTS = listOf("volume", "mute_all", "mute_mic", "ptt")
 
     private const val ALPH = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
     private val rnd = SecureRandom()
@@ -41,14 +57,11 @@ object Prefs {
         set(v) = sp.edit().putString("last_room", v).apply()
 
     val coachNoise get() = sp.getBoolean("coach_noise", false)
-    val coachWind get() = sp.getBoolean("coach_wind", true)
     val athNoise get() = sp.getBoolean("ath_noise", true)
-    val athWind get() = sp.getBoolean("ath_wind", true)
     val crosstalk get() = sp.getBoolean("crosstalk", true)
     val quality: String get() = sp.getString("quality", "FHD") ?: "FHD"
     /** Liczba klatek na sekundę nagrania; 0 = automatycznie (zwykle 30). */
     val fps: Int get() = (sp.getString("fps", "0") ?: "0").toIntOrNull() ?: 0
-    /** off | std (systemowa) | sport (duże kadrowanie + żyroskop) */
     /** off – optyczna (OIS); eis – systemowa elektroniczna; super – jak Super Steady; superh – super + poziomy horyzont. */
     val stabMode: String get() = (sp.getString("stab_mode", "off") ?: "off").let { if (it in setOf("off", "eis", "super", "superh")) it else "off" }
     /** SUPER+H ze stałą wysokością horyzontu (w menu: HORYZONT). */
@@ -57,37 +70,22 @@ object Prefs {
     var stabChoice: String
         get() = if (stabMode == "superh" && stabHLock) "horizon" else stabMode
         set(v) = sp.edit().putString("stab_mode", if (v == "horizon") "superh" else v).apply { if (v == "horizon" || v == "superh") putBoolean("stab_hlock", v == "horizon") }.apply()
-    /** Siła wygładzania toru kamery (0,2 – słabe … 1,0 – mocne). */
-    val stabSmooth: Double get() = (sp.getString("stab_smooth", "0.35") ?: "0.35").toDoubleOrNull()?.coerceIn(0.1, 1.5) ?: 0.35
     /** Z ilu sekund liczone jest średnie położenie telefonu, za którym przesuwa się kadr (0 – kadr podąża od razu). */
     val stabStand: Double get() = (sp.getString("stab_stand", "5") ?: "5").toDoubleOrNull()?.coerceIn(0.0, 15.0) ?: 5.0
-    val stabTimeMs: Long get() = (sp.getString("stab_t_ms", "0") ?: "0").trim().toLongOrNull()?.coerceIn(-150, 150) ?: 0L
-    /** Kierunek odczytu matrycy: 1 – od góry obrazu, -1 – od dołu, 0 – bez korekty „galaretki”. */
-    val stabRs: Int get() = (sp.getString("stab_rs", "1") ?: "1").toIntOrNull()?.coerceIn(-1, 1) ?: 1
-    val stabFScale: Double get() = ((sp.getString("stab_fscale", "100") ?: "100").trim().toDoubleOrNull() ?: 100.0).coerceIn(50.0, 200.0) / 100.0
     val stabLog get() = sp.getBoolean("stab_log", false)
-    val stabRawCal get() = sp.getBoolean("stab_rawcal", false)
-    val sportCrop: Float get() = (sp.getString("sport_crop", "1.6") ?: "1.6").toFloatOrNull() ?: 1.6f
-    val sportInvH get() = sp.getBoolean("sport_inv_h", false)
-    val sportInvV get() = sp.getBoolean("sport_inv_v", false)
-    val sportInvRoll get() = sp.getBoolean("sport_inv_roll", false)
-    /** Tryby Horyzont: przesunięcie czasu żyroskopu względem klatek (ms) i odwrócenie kierunku korekty. */
-    val stabOffsetMs: Long get() = (sp.getString("stab_offset", "10") ?: "10").trim().toLongOrNull()?.coerceIn(-200, 200) ?: 10L
-    val stabInvert get() = sp.getBoolean("stab_invert", false)
     /** open (rozmowa ciągła) | ptt (naciśnij, aby mówić) */
     val talkMode: String get() = sp.getString("talk_mode", "open") ?: "open"
-    val headsetAction: String get() = sp.getString("headset_action", "mute_all") ?: "mute_all"
+    val headsetAction: String get() = (sp.getString("headset_action", "mute_all") ?: "mute_all").let { if (Engine.role == Engine.Role.ATHLETE && !Engine.coachUi && it != "none" && it !in ATH_ACTS) "mute_all" else it }
     fun volAction(up: Boolean, coach: Boolean): String =
-        sp.getString(if (up) "vol_up" else "vol_down", null) ?: if (!coach) "volume" else if (up) "mute_all" else "record"
+        if (coach) sp.getString(if (up) "vol_up" else "vol_down", null) ?: if (up) "mute_all" else "record"
+        else sp.getString(if (up) "ath_vol_up" else "ath_vol_down", null)?.takeIf { it in ATH_ACTS } ?: "volume"
     /** Wzmocnienie mikrofonu (wysyłanego głosu). Nagranie zawsze dostaje surowy dźwięk. */
     val micGain: Float get() = (sp.getString("mic_gain", "1") ?: "1").toFloatOrNull() ?: 1f
     /** Wzmocnienie odbieranego głosu (WebRTC: 0–10). */
     val gain: Double get() = (sp.getString("gain", "3") ?: "3").toDoubleOrNull() ?: 3.0
     val kbps: Int get() = (sp.getString("kbps", "32") ?: "32").toIntOrNull() ?: 32
     val turnUrl: String get() = (sp.getString("turn_url", "") ?: "").trim()
-    val webUrl: String get() = (sp.getString("web_url", BuildConfig.WEB_URL) ?: BuildConfig.WEB_URL).trim().ifEmpty { BuildConfig.WEB_URL }
     val audioOffsetMs: Long get() = (sp.getString("audio_offset", "0") ?: "0").trim().toLongOrNull() ?: 0L
-    /** Notatki głosowe: opcjonalny klucz OpenAI (używany, dopóki model w telefonie nie jest pobrany). */
     /** Nagranie z surowego mikrofonu (bez redukcji szumów i AGC systemu) – przy starcie sesji. */
     val recRaw get() = sp.getBoolean("rec_raw", false)
     /** Wyciszanie wiatru w dźwięku filmu (po zatrzymaniu nagrania). */
@@ -123,7 +121,6 @@ object Prefs {
         val v = sp.getString("accent", "#D4707C") ?: "#D4707C"
         return try { android.graphics.Color.parseColor(if (v == "own") (sp.getString("accent_own", "#D46E7A") ?: "#D46E7A").trim() else v) or (0xFF shl 24) } catch (_: Exception) { 0xFFD4707C.toInt() }
     }
-    val openaiKey: String get() = (sp.getString("openai_key", "") ?: "").trim()
     val nSound get() = sp.getBoolean("n_sound", true)
     val nText get() = sp.getBoolean("n_text", true)
     val nVoice get() = sp.getBoolean("n_voice", false)

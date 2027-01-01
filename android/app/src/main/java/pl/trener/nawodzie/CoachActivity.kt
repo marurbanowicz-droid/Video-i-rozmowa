@@ -896,7 +896,7 @@ class CoachActivity : AppCompatActivity(), Engine.Ui {
         fun state() {
             hint.text = listOfNotNull(
                 if (n.quiet) "Nagranie jest ciche – tekst może być z błędami." else null,
-                if (cardWhat != NoteStore.AUDIO && !Parakeet.ready) (if (Prefs.openaiKey.isNotEmpty()) "Model mowy nie jest pobrany – tekst zrobi OpenAI." else if (Parakeet.downloading) "Tekst powstanie po pobraniu modelu mowy." else "Tekst powstanie, gdy pobierzesz model mowy.") else null,
+                if (cardWhat != NoteStore.AUDIO && !Parakeet.ready) (if (Parakeet.downloading) "Tekst powstanie po pobraniu modelu mowy." else "Tekst powstanie, gdy pobierzesz model mowy.") else null,
                 if (cardDest != NoteStore.PHONE && Prefs.obsidianTree.isEmpty()) "Wybierz raz folder w Obsidianie – notatka poczeka." else null).joinToString("\n")
             hint.visibility = if (hint.text.isEmpty()) View.GONE else View.VISIBLE
             extra.removeAllViews()
@@ -1373,7 +1373,6 @@ class CoachActivity : AppCompatActivity(), Engine.Ui {
         choice("Środkowy przycisk słuchawek", "headset_action", acts.drop(1), { ACT_NAMES[it] ?: it }, "mute_all")
         if (!v.coach) {
             sw("Redukcja szumów", "ath_noise", true)
-            sw("Filtr niskich tonów (wiatr)", "ath_wind", true)
         }
         MaterialAlertDialogBuilder(this).setTitle(v.name).setView(ScrollView(this).apply { addView(box) })
             .setPositiveButton("Zamknij", null).show()
@@ -1401,14 +1400,6 @@ class CoachActivity : AppCompatActivity(), Engine.Ui {
             .setNeutralButton("Usuń zaznaczone z listy") { _, _ ->
                 list.filterIndexed { i, _ -> checked[i] }.forEach { Prefs.removeHistory(r.code, it.cid) }; listSig = ""; refresh()
             }
-            .setNegativeButton("Anuluj", null).show()
-    }
-
-    private fun confirmEnd() {
-        val rec = CamRec.recording != null
-        com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
-            .setMessage(if (rec) "Zakończyć sesję? Trwające nagranie zostanie zapisane, a wszyscy zostaną rozłączeni." else "Zakończyć sesję i rozłączyć wszystkich?")
-            .setPositiveButton("Zakończ") { _, _ -> SessionService.endSession(this); finish() }
             .setNegativeButton("Anuluj", null).show()
     }
 

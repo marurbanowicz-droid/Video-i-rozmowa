@@ -408,13 +408,10 @@ void main() { gl_FragColor = texture2D(sTex, vT); }"""
     // tryb OIS: bez korekty, tylko zoom cyfrowy powyżej zakresu aparatu (do 20×) i napis z datą
     private val pass = mode == "off"
     private val sensorRot = sensorRotation
-    private val rawCal = Prefs.stabRawCal                      // kalibracja: nagranie bez korekty (ten sam obiektyw i kadr)
-    private val sigma = Prefs.stabSmooth                       // siła wygładzania toru
+    private val sigma = 0.35                                  // siła wygładzania toru
     // Przesunięcie czasu obrazu względem żyroskopu (Galaxy S24 FE): nagrania kalibracyjne i z wody z 20.11 dają 1,3–2,5 ms → +2,0 ms.
     // Poprawki ogniskowej dla poszczególnych obiektywów są w danych obiektywów (CamRec.readLenses).
-    private val offsetNs = Prefs.stabTimeMs * 1_000_000L + (if (Build.MODEL.startsWith("SM-S721")) 2_000_000L else 0L)
-    private val rsDir = Prefs.stabRs
-    private val invert = Prefs.stabInvert
+    private val offsetNs = if (Build.MODEL.startsWith("SM-S721")) 2_000_000L else 0L
 
     /** Dłuższy bok obrazu z aparatu przeznaczonego do filmu (px); 0 – jeszcze nieznany. */
     @Volatile var streamLong = 0; private set
@@ -725,7 +722,7 @@ void main() { gl_FragColor = texture2D(sTex, vT); }"""
 
     /** Punkt kadru wirtualnej kamery → punkt obrazu z matrycy (0…1, t w górę) dla orientacji telefonu [a]. */
     private fun hom(p: Port, a: DoubleArray, v: DoubleArray, f: Double, k: Double): DoubleArray {
-        val rc = mMul(mMul(p.b, if (invert) mMul(mT(v), a) else mMul(mT(a), v)), p.bT)
+        val rc = mMul(mMul(p.b, mMul(mT(a), v)), p.bT)
         val w = p.imgW.toDouble(); val h = p.imgH.toDouble()
         val mv = doubleArrayOf(w / k, 0.0, -0.5 * w / k, 0.0, -h / k, 0.5 * h / k, 0.0, 0.0, f)
         val pm = doubleArrayOf(f / w, 0.0, 0.5, 0.0, -f / h, 0.5, 0.0, 0.0, 1.0)
@@ -885,7 +882,7 @@ void main() { gl_FragColor = texture2D(sTex, vT); }"""
         if (!film) return
         // bez bufora (za mało pamięci albo jeden wspólny strumień): stabilizacja bez wyprzedzenia
         val corners = place(p, p.outputs)
-        val bs = if (rawCal) null else bands(fd)
+        val bs = bands(fd)
         val v = if (bs != null) virtual(path, p, listOf(smp), bs, fd, rot, corners) else null
         draw(p, p.outputs, oes(p), homs(p, bs, v, fd), ts, ts, rot, true)
         logFrame(p, ts, ts, fd)
@@ -962,10 +959,10 @@ void main() { gl_FragColor = texture2D(sTex, vT); }"""
         GLES20.glUniformMatrix4fv(pg.uPre, 1, false, pre, 0)
         GLES20.glUniformMatrix3fv(pg.uH, NB, false, hs, 0)
         GLES20.glUniformMatrix4fv(pg.uPost, 1, false, src.post, 0)
-        GLES20.glUniform1f(pg.uRs, rsDir.toFloat())
+        GLES20.glUniform1f(pg.uRs, 1f)
         // ułamek odczytu matrycy dla punktu obrazu: linie matrycy biegną wzdłuż jej dłuższego boku
-        if (p.swap) { if (rsDir >= 0) GLES20.glUniform3f(pg.uRv, -1f, 0f, 1f) else GLES20.glUniform3f(pg.uRv, 1f, 0f, 0f) }
-        else { if (rsDir >= 0) GLES20.glUniform3f(pg.uRv, 0f, -1f, 1f) else GLES20.glUniform3f(pg.uRv, 0f, 1f, 0f) }
+        if (p.swap) GLES20.glUniform3f(pg.uRv, -1f, 0f, 1f)       // matryca czyta obraz od góry
+        else GLES20.glUniform3f(pg.uRv, 0f, -1f, 1f)
         // ile pikseli obrazu z aparatu przypada na piksel wyniku (w środku kadru) – od tego zależy sposób próbkowania
         fun at(u: Float, v: Float): FloatArray {
             val cx = pre[0] * u + pre[4] * v + pre[12]; val cy = pre[1] * u + pre[5] * v + pre[13]; val h = 4 * 9
@@ -1092,7 +1089,7 @@ void main() { gl_FragColor = texture2D(sTex, vT); }"""
         if (!film) { ringStart = (ringStart + 1) % n; ringCount--; return }
         val fd = frameData(p, ringTc[slot], ringE[slot], FrameMeta.find(ts))
         val corners = place(p, p.outputs)
-        val bs = if (rawCal) null else bands(fd)
+        val bs = bands(fd)
         val v = if (bs != null) {
             val w = ArrayList<PathSample>(ringCount)
             w.add(aimed(fd.tMid / 1e9, bs[NB / 2], ringSmp[slot]!!))
@@ -1109,7 +1106,7 @@ void main() { gl_FragColor = texture2D(sTex, vT); }"""
     // Trzymanie zawodnika w kadrze
     // =========================================================================
     /** Czy w tym nagraniu da się trzymać zawodnika (potrzebny bufor z wyprzedzeniem). */
-    fun canFollow() = ringOk && es3 && !rawCal && !pass
+    fun canFollow() = ringOk && es3 && !pass
 
     /**
      * Palec dotknął obrazu w punkcie ([x], [y]) – od środka kadru, w prawo i w górę, w jednostkach dłuższego boku kadru; [mm] – 1 mm ekranu

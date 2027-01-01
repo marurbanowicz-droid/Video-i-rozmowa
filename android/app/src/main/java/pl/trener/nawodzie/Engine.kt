@@ -224,7 +224,7 @@ object Engine {
         StandbyService.releaseIds()   // czuwanie zwalnia identyfikatory pokoi, zanim sesja je zajmie
         role = Role.COACH; micOn = true; fullMute = false; allMute = false; pttActive = false; resetStats()
         blockSet = Prefs.block(Prefs.currentRoom().code); ponton = Prefs.ponton; pontonBy.clear(); soloCid = null
-        try { initRtc(Prefs.coachNoise, Prefs.coachWind) } catch (e: Exception) { Log.e(TAG, "rtc", e); Notifier.toast("Błąd audio: ${e.message}") }
+        try { initRtc(Prefs.coachNoise) } catch (e: Exception) { Log.e(TAG, "rtc", e); Notifier.toast("Błąd audio: ${e.message}") }
         startLoopback()
         ice = buildIce()
         connectSignal(PREFIX + Prefs.currentRoom().code)
@@ -250,7 +250,7 @@ object Engine {
         athRoomName = ""; athLink = false; athEverLinked = false
         athRosterMap = null; athRoster = emptyList(); athStatus = "Łączenie z serwerem…"; athMuted = false; athCross = false
         athCoachMissing = 0; athNextCall = 0; athCoachVol = 1f
-        try { if (asCoach) initRtc(Prefs.coachNoise, Prefs.coachWind) else initRtc(Prefs.athNoise, Prefs.athWind) } catch (e: Exception) { Log.e(TAG, "rtc", e); athStatus = "Błąd mikrofonu: ${e.message}" }
+        try { initRtc(if (asCoach) Prefs.coachNoise else Prefs.athNoise) } catch (e: Exception) { Log.e(TAG, "rtc", e); athStatus = "Błąd mikrofonu: ${e.message}" }
         ice = buildIce()
         connectSignal(athPeerId)
         timers += exec.scheduleAtFixedRate({ safe { athWatchdog() } }, 3, 3, TimeUnit.SECONDS)
@@ -305,7 +305,7 @@ object Engine {
         }
     }
 
-    private fun initRtc(ns: Boolean, wind: Boolean) {
+    private fun initRtc(ns: Boolean) {
         if (!factoryInitDone) {
             PeerConnectionFactory.initialize(PeerConnectionFactory.InitializationOptions.builder(app).createInitializationOptions())
             factoryInitDone = true
@@ -319,7 +319,7 @@ object Engine {
             .createAudioDeviceModule()
         adm = a
         factory = PeerConnectionFactory.builder().setAudioDeviceModule(a).createPeerConnectionFactory()
-        makeLocalTrack(ns, wind)
+        makeLocalTrack(ns)
         onMain { AudioRouter.start(app) }
     }
 
@@ -333,14 +333,14 @@ object Engine {
         } catch (e: Throwable) { Log.w(TAG, "systemNoise", e) }
     }
 
-    private fun makeLocalTrack(ns: Boolean, wind: Boolean) {
+    private fun makeLocalTrack(ns: Boolean) {
         val f = factory ?: return
         if (role == Role.ATHLETE && !athAsCoach) systemNoise(ns)
         val mc = MediaConstraints()
         mc.mandatory.add(MediaConstraints.KeyValuePair("googEchoCancellation", "true"))
         mc.mandatory.add(MediaConstraints.KeyValuePair("googNoiseSuppression", ns.toString()))
         mc.mandatory.add(MediaConstraints.KeyValuePair("googAutoGainControl", "true"))
-        mc.mandatory.add(MediaConstraints.KeyValuePair("googHighpassFilter", wind.toString()))
+        mc.mandatory.add(MediaConstraints.KeyValuePair("googHighpassFilter", "true"))       // dudnienie wiatru i silnika poniżej ok. 100 Hz
         val src = f.createAudioSource(mc)
         val tr = f.createAudioTrack("mic" + System.nanoTime(), src)
         tr.setEnabled(localEnabled())
@@ -1163,7 +1163,7 @@ object Engine {
         .put("gain", Prefs.sp.getString("gain", "3") ?: "3").put("mic_gain", Prefs.sp.getString("mic_gain", "1") ?: "1")
         .put("talk_mode", Prefs.talkMode).put("vol_up", Prefs.volAction(true, athAsCoach)).put("vol_down", Prefs.volAction(false, athAsCoach))
         .put("headset_action", Prefs.headsetAction)
-        .put("ath_noise", Prefs.athNoise.toString()).put("ath_wind", Prefs.athWind.toString()).put("voice_pct", voicePct().toString())
+        .put("ath_noise", Prefs.athNoise.toString()).put("voice_pct", voicePct().toString())
 
     private var lastRemoteToast = 0L
     /** Polecenie zmiany ustawienia od trenera. Wartości są sprawdzane – nieznane klucze i wartości są ignorowane. */
@@ -1179,10 +1179,9 @@ object Engine {
             "gain" -> s.toDoubleOrNull()?.let { ed.putString("gain", it.coerceIn(0.0, 10.0).toString().removeSuffix(".0")).apply(); applyRemote() }
             "mic_gain" -> s.toFloatOrNull()?.let { ed.putString("mic_gain", it.coerceIn(0.25f, 4f).toString().removeSuffix(".0")).apply() }
             "talk_mode" -> if (s == "open" || s == "ptt") { ed.putString("talk_mode", s).apply(); pttActive = false; applyLocal() }
-            "vol_up", "vol_down" -> if (s in actions && ((s != "record" && s != "note" && s != "mute_everyone") || athAsCoach)) { ed.putString(k, s).apply(); onMain { Controls.applyVolumeMode() } }
+            "vol_up", "vol_down" -> if (s in actions && ((s != "record" && s != "note" && s != "mute_everyone") || athAsCoach)) { ed.putString(if (athAsCoach) k else "ath_$k", s).apply(); onMain { Controls.applyVolumeMode() } }
             "headset_action" -> if (s in actions && ((s != "record" && s != "note" && s != "mute_everyone") || athAsCoach)) ed.putString(k, s).apply()
-            "ath_noise" -> { ed.putBoolean(k, s == "true").apply(); if (!athAsCoach) makeLocalTrack(Prefs.athNoise, Prefs.athWind) }
-            "ath_wind" -> { ed.putBoolean(k, s == "true").apply(); if (!athAsCoach) makeLocalTrack(Prefs.athNoise, Prefs.athWind) }
+            "ath_noise" -> { ed.putBoolean(k, s == "true").apply(); if (!athAsCoach) makeLocalTrack(Prefs.athNoise) }
             else -> return
         }
         if (now() - lastRemoteToast > 10_000) { lastRemoteToast = now(); Notifier.toast("Trener zmienił Twoje ustawienia") }
@@ -1366,8 +1365,8 @@ object Engine {
     // =====================================================================
     fun onSettingChanged(key: String) = exec.execute {
         when (key) {
-            "coach_noise", "coach_wind" -> if (coachUi) makeLocalTrack(Prefs.coachNoise, Prefs.coachWind)
-            "ath_noise", "ath_wind" -> if (role == Role.ATHLETE && !athAsCoach) makeLocalTrack(Prefs.athNoise, Prefs.athWind)
+            "coach_noise" -> if (coachUi) makeLocalTrack(Prefs.coachNoise)
+            "ath_noise" -> if (role == Role.ATHLETE && !athAsCoach) makeLocalTrack(Prefs.athNoise)
             "kbps" -> if (role == Role.COACH) {
                 athletes.values.forEach { applyBitrate(it.media?.pc, Prefs.kbps) }
                 broadcast(cfgMsg())
