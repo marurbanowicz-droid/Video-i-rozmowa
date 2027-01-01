@@ -1,0 +1,45 @@
+name: UI test
+on:
+  push:
+    branches: ["test-ui-*"]
+permissions: {contents: write}
+jobs:
+  ui:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix: {v: [ust]}
+    env: {V: "${{ matrix.v }}", T: t210}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        if: ${{ matrix.v != 'old' }}
+        with: {distribution: temurin, java-version: "17"}
+      - uses: gradle/actions/setup-gradle@v4
+        if: ${{ matrix.v != 'old' }}
+        with: {gradle-version: "8.7"}
+      - run: |
+          if [ $V = old ]; then curl -sfL -o app.apk https://github.com/marurbanowicz-droid/Video-i-rozmowa/releases/download/android-v1.13.0/trener-na-wodzie-1.13.0.apk; ls -la app.apk; exit; fi
+          sed -i 's/"armeabi-v7a")/"armeabi-v7a", "x86_64")/' android/app/build.gradle.kts
+          gradle -p android assembleRelease --no-daemon -q && cp android/app/build/outputs/apk/release/app-release.apk app.apk
+          if [ $V = pair ]; then sed -i 's/applicationId = "pl.trener.nawodzie"/applicationId = "pl.trener.nawodzie.b"/' android/app/build.gradle.kts; gradle -p android assembleRelease --no-daemon -q && cp android/app/build/outputs/apk/release/app-release.apk appb.apk; fi
+          ls -la *.apk
+      - run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          sudo apt-get update -q >/dev/null; sudo apt-get install -yq ffmpeg python3-numpy >/dev/null
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          profile: pixel_6
+          ram-size: 4096M
+          disk-size: 8192M
+          emulator-options: -no-window -gpu swiftshader_indirect -no-boot-anim -camera-back virtualscene -noaudio
+          script: bash tools/run.sh
+      - if: ${{ always() && matrix.v == 'films' }}
+        run: |
+          git config user.name ui-test; git config user.email ui-test@users.noreply.github.com
+          git checkout -q --orphan test-shots-1.13.0-native; git rm -rfq --cached .; git add -f shots; git commit -qm "pliki testowe"; git push -qf origin test-shots-1.13.0-native
